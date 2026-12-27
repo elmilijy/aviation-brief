@@ -94,7 +94,7 @@ def enrich(items: list[dict]) -> tuple[bool, str]:
         return False, "مفيش مفتاح في الريبو، فمفيش تعريب النهاردة."
     def trim(it):
         sn = (it.get("snippet") or "").strip()
-        cap = 420 if it.get("section") == "accidents" else 110
+        cap = 240 if it.get("section") == "accidents" else 100
         return sn[:cap].replace("\n", " ")
 
     listing = "\n".join(f"- [{i['section']}] {i['source']} | {i['title']} | {i['url']} | {trim(i)}" for i in items)

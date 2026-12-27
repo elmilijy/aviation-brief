@@ -28,6 +28,7 @@ SECTIONS = [
     ("egypt", "مصر · Egypt", "#3b5b8c", 2),
     ("accidents", "الحوادث · Accidents", "#8c3b3b", 3),
     ("manufacturers", "إيرباص وبوينج · Airbus & Boeing", "#4a6b3f", 4),
+    ("fleet", "CRJ 900", "#7a5a2e", 5),
 ]
 
 AR_SOURCE = {

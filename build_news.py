@@ -126,9 +126,8 @@ def enrich(items: list[dict]) -> tuple[bool, str]:
                 it["takeaway_ar"] = d["takeaway_ar"]
             added += 1
     missing = [it for it in chosen if not it.get("ar")]
-    kept = [it for it in chosen if it.get("ar")]
-    for it in missing:
-        items.remove(it)
+    # Nothing goes on the page without Arabic, and nothing that never made the request.
+    items[:] = [it for it in chosen if it.get("ar")]
     print(f"arabic: {added}/{len(chosen)} returned; dropped {len(missing)} without Arabic and {skipped} that did not fit")
     note = ""
     if skipped or missing:
@@ -216,6 +215,11 @@ def main() -> int:
         print("no items from any feed: news.html left untouched")
         return 1
     with_ar, model_status = enrich(items)
+
+    # His rule, applied without asking the model: these are his by definition.
+    for it in items:
+        if it.get("source", "").startswith("ECAA") or it.get("section") in ("regional",):
+            it["badge"] = True
 
     # Adel's rule: no bare titles. An item without a summary does not go on the page.
     kept, no_summary = [], []

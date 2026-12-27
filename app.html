@@ -136,7 +136,7 @@ footer.foot{color:var(--ink2);font-size:12.5px;margin:18px 0 8px;line-height:1.6
 <script>
 (function(){
   "use strict";
-  var NEWS_URL = "index.html", OBS_URL = "observation.html";
+  var NEWS_URL = "news.html", OBS_URL = "observation.html";
   var LS_TICKS = "ab.ticks.v2", LS_NIGHT = "ab.night.v1", LS_SCREEN = "ab.screen.v1";
   var WA_NUMBER = "201144009966";
   var TZ = "Africa/Cairo";
@@ -160,8 +160,16 @@ footer.foot{color:var(--ink2);font-size:12.5px;margin:18px 0 8px;line-height:1.6
     var out = { title:"", dateText:"", dateObj:null, intro:"", quick:[], sections:[], items:[] };
     var h1 = doc.querySelector("h1.brief-title") || doc.querySelector("h1");
     if(h1){ out.title = h1.textContent.replace(/\s+/g," ").trim();
-      var m = out.title.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
-      if(m){ var d = new Date(Date.parse(m[1]+" "+m[2]+" "+m[3]+" 00:00:00Z")); if(!isNaN(d)) out.dateObj = d; out.dateText = m[1]+" "+m[2]+" "+m[3]; }
+      var iso = doc.querySelector("[data-date]");
+      if(iso){
+        var iv = iso.getAttribute("data-date");
+        var id2 = new Date(iv + "T00:00:00Z");
+        if(!isNaN(id2)){ out.dateObj = id2; out.dateText = iv; }
+      }
+      if(!out.dateObj){
+        var m = out.title.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+        if(m){ var d = new Date(Date.parse(m[1]+" "+m[2]+" "+m[3]+" 00:00:00Z")); if(!isNaN(d)) out.dateObj = d; out.dateText = m[1]+" "+m[2]+" "+m[3]; }
+      }
     }
     var intro = doc.querySelector(".brief-intro"); if(intro) out.intro = intro.textContent.replace(/\s+/g," ").trim();
     var q = doc.querySelectorAll(".brief-quick-list li");
@@ -282,12 +290,12 @@ footer.foot{color:var(--ink2);font-size:12.5px;margin:18px 0 8px;line-height:1.6
     var acts = el("div","actions");
     var tick = el("button","btn tick");
     tick.type="button";
-    tick.innerHTML = '<span class="box">'+(isTicked(item.key)?"✓":"")+'</span>'+(isTicked(item.key)?"فهمته":"علّمه لما تفهمه");
+    tick.innerHTML = '<span class="box">'+(isTicked(item.key)?"✓":"")+'</span>'+(isTicked(item.key)?"Got it":"Mark as understood");
     tick.setAttribute("aria-pressed", isTicked(item.key)?"true":"false");
     tick.addEventListener("click", function(){
       var on = !isTicked(item.key); setTick(item.key, on);
       wrap.classList.toggle("done", on);
-      tick.innerHTML = '<span class="box">'+(on?"✓":"")+'</span>'+(on?"فهمته":"علّمه لما تفهمه");
+      tick.innerHTML = '<span class="box">'+(on?"✓":"")+'</span>'+(on?"Got it":"Mark as understood");
       tick.setAttribute("aria-pressed", on?"true":"false");
       if(state.screen==="progress") render();
     });
@@ -384,7 +392,7 @@ footer.foot{color:var(--ink2);font-size:12.5px;margin:18px 0 8px;line-height:1.6
       unticked.forEach(function(i){
         var li = el("li");
         var box = el("button","btn tick"); box.type="button";
-        box.innerHTML = '<span class="box"></span>فهمته';
+        box.innerHTML = '<span class="box"></span>Got it';
         box.addEventListener("click", function(){ setTick(i.key,true); render(); });
         li.appendChild(box);
         var txt = el("div");
@@ -397,15 +405,35 @@ footer.foot{color:var(--ink2);font-size:12.5px;margin:18px 0 8px;line-height:1.6
     } else {
       c.appendChild(el("p","meta","Everything is ticked. Nothing to send."));
     }
-    var wa = el("a","wa","ابعت الليلة على واتساب");
     var lines = unticked.map(function(i){ return "- " + i.title.replace(/\s+/g," "); });
     var text = unticked.length
-      ? "نشرة الطيران " + (n.dateText||"") + ". البنود اللي لسه محتاج تكررها:\n" + lines.join("\n")
-      : "نشرة الطيران " + (n.dateText||"") + ": علّمت على كل حاجة.";
-    wa.href = "https://wa.me/" + WA_NUMBER + "?text=" + encodeURIComponent(text);
-    wa.target = "_blank"; wa.rel="noreferrer";
-    c.appendChild(wa);
-    c.appendChild(el("p","sub","The list above is exactly what the message carries, built on this phone from what you have not ticked."));
+      ? "Aviation brief " + (n.dateText||"") + ". Still to read:\n" + lines.join("\n")
+      : "Aviation brief " + (n.dateText||"") + ": everything ticked.";
+    if(unticked.length){
+      var copyBtn = el("button","btn copy","Copy list"); copyBtn.type="button";
+      var note = el("p","sub","Copies the unticked titles as a plain list.");
+      copyBtn.addEventListener("click", function(){
+        var done = function(ok){
+          copyBtn.textContent = ok ? "Copied" : "Copy failed";
+          setTimeout(function(){ copyBtn.textContent = "Copy list"; }, 1800);
+        };
+        if(navigator.clipboard && navigator.clipboard.writeText){
+          navigator.clipboard.writeText(text).then(function(){ done(true); }, function(){ done(fallbackCopy(text)); });
+        } else { done(fallbackCopy(text)); }
+      });
+      c.appendChild(copyBtn);
+      c.appendChild(note);
+    }
+    function fallbackCopy(t){
+      try{
+        var ta = document.createElement("textarea");
+        ta.value = t; ta.setAttribute("readonly",""); ta.style.position="fixed"; ta.style.top="-1000px";
+        document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        return ok;
+      }catch(e){ return false; }
+    }
     view.appendChild(c);
   }
   function screenObservation(view){

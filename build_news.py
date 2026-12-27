@@ -106,6 +106,19 @@ def enrich(items: list[dict]) -> bool:
     return added > 0
 
 
+def summary_of(it: dict) -> str:
+    """A short, honest summary taken from the feed's own description."""
+    sn = (it.get("snippet") or "").strip()
+    if not sn:
+        return ""
+    sn = sn.replace("  ", " ")
+    if len(sn) > 260:
+        cut = sn[:260]
+        dot = cut.rfind(". ")
+        sn = (cut[:dot + 1] if dot > 80 else cut.rsplit(" ", 1)[0] + "…")
+    return sn
+
+
 def render_item(it: dict) -> str:
     ar = it.get("ar") or ""
     take = f'<p class="brief-sub" dir="rtl"><b>الخلاصة:</b> {esc(it["takeaway_ar"])}</p>' if it.get("takeaway_ar") else ""
@@ -122,7 +135,8 @@ def render_item(it: dict) -> str:
     return (
         f'<article class="brief-item"><div class="brief-thumb"><span class="brief-ico">{ico(it["section"])}</span></div>'
         f'<div class="brief-body"><h3 class="brief-h3">{esc(it["title"])}</h3>'
-        f'{ar_block}{take}'
+        + (f'<p class="brief-p brief-p-tight">{esc(summary_of(it))}</p>' if summary_of(it) else "")
+        + f'{ar_block}{take}'
         f'<p class="brief-sub">{esc(sub)}</p>'
         f'<a class="brief-link" href="{esc(it["url"])}">المصدر · {esc(it["source"])}</a>'
         f'<button type="button" class="brief-tick" aria-pressed="false"><span class="brief-tick-box" aria-hidden="true"></span>علّمه لما تفهمه</button>'
@@ -160,7 +174,7 @@ def glossary_html() -> str:
 
 def main() -> int:
     now = dt.datetime.now(wx.UTC)
-    items = collect_news.collect()
+    items, dropped = collect_news.collect()
     if not items:
         print("no items from any feed: news.html left untouched")
         return 1
@@ -180,6 +194,9 @@ def main() -> int:
     for i in items:
         counts[i["source"]] = counts.get(i["source"], 0) + 1
     quick = [f"{n} بند من {AR_SOURCE.get(s, s)}." for s, n in counts.items()]
+    if dropped:
+        parts = [f"{n} من {AR_SOURCE.get(s, s)}" for s, n in dropped.items()]
+        quick.append("اتفلتر " + " و".join(parts) + " لأنها إعلانات وظائف أو مناقصات، مش تنظيم أو سلامة.")
     if not with_ar:
         quick.append("الملخص العربي مش موجود النهاردة: مفيش مفتاح للموديل. البنود والمصادر واللينكات زي ما هي.")
     quick_html = ('<section class="brief-sec brief-quick" style="--tint:#2f6f66"><div class="brief-sec-head"><h2>Quick</h2></div>'

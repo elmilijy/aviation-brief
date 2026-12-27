@@ -18,7 +18,11 @@ TIMEOUT = 180
 
 def _post(url: str, body: dict, headers: dict) -> tuple[int, str]:
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={
-        "content-type": "application/json", **headers})
+        "content-type": "application/json",
+        # Cloudflare in front of api.groq.com rejects the default urllib agent with a 403 / 1010.
+        "user-agent": "aviation-brief/1.0 (+https://github.com/elmilijy/aviation-brief)",
+        "accept": "application/json",
+        **headers})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             return 200, r.read().decode("utf-8", "replace")

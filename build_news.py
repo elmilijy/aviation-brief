@@ -136,7 +136,7 @@ def main() -> int:
     page = (TPL.read_text(encoding="utf-8")
             .replace("{{TITLE_PLAIN}}", title)
             .replace("{{UPDATED_ISO}}", f"{now:%Y-%m-%dT%H:%M:%SZ}")
-            .replace("{{UPDATED}}", wx.stamp_now())
+            .replace("{{PAGE_DATE}}", f"{local:%Y-%m-%d}").replace("{{UPDATED}}", wx.stamp_now())
             .replace("{{TITLE}}", title)
             .replace("{{INTRO}}", "أهم اللي نزل من المصادر الرسمية: EASA وتوجيهاتها، السجل الفيدرالي الأمريكي، سلطة الطيران المدني المصرية، وأفييشن هيرالد. البنود من الفيدات نفسها، واللينك تحت كل بند.")
             .replace("{{QUICK}}", quick_html + banner)

@@ -93,12 +93,12 @@ def enrich(items: list[dict]) -> tuple[bool, str]:
         print("no provider key: publishing without Arabic summaries")
         return False, "مفيش مفتاح في الريبو، فمفيش تعريب النهاردة."
     def line_for(it):
-        sn = (it.get("snippet") or "").strip().replace("\n", " ")[:200]
+        sn = (it.get("snippet") or "").strip().replace("\n", " ")[:120]
         return f"{it['section']} | {it['title']} | {it['url']} | {sn}"
 
     # One request for everything, with only what the Arabic sentence needs.
     # Items that do not fit are dropped from the page, never published without Arabic.
-    budget, chosen, lines = 16000, [], []
+    budget, chosen, lines = 7000, [], []
     for it in items:
         ln = line_for(it)
         if sum(len(x) + 1 for x in lines) + len(ln) > budget:

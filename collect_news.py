@@ -178,6 +178,7 @@ def avherald() -> list[dict]:
             if m2:
                 body = body[m2.end():]
             body = body.replace(title, " ", 1)
+            body = re.sub(r"^\s*By [^,]+,\s*created[^Z]*Z(,\s*last updated[^Z]*Z)?", " ", body)
             snippet = " ".join(body.split())[:1200]
         except Exception:
             pass

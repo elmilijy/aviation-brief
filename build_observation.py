@@ -338,7 +338,7 @@ def main() -> int:
     today = wx.to_local(now)
     page = (tpl
             .replace("{{TITLE_PLAIN}}", f"الرصد الجوي · Observation, {today.day} {wx.AR_MONTHS[today.month-1]} {today.year}")
-            .replace("{{UPDATED}}", wx.stamp_now())
+            .replace("{{UPDATED_ISO}}", f"{now:%Y-%m-%dT%H:%M:%SZ}").replace("{{UPDATED}}", wx.stamp_now())
             .replace("{{TITLE}}", f"الرصد الجوي · Observation, {today.day} {wx.AR_MONTHS[today.month-1]} {today.year}")
             .replace("{{INTRO}}", "الطقس في مطارات مصر: METAR وTAF خام، والشرح بالإنجليزي والعربي تحت كل محطة. الصفحة بتتبني من سكربت بعد كل إصدار توقع، من غير أي تدخل، ووقت السحب مكتوب على كل محطة.")
             .replace("{{ISSUE_STATUS}}", issue_status(data, now))

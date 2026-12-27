@@ -43,6 +43,31 @@ ENRICH_SYSTEM = """أنت محرر نشرة طيران مدني مصرية. عن
 الإخراج JSON: {"items":[{"url":"...","ar":"...","takeaway_ar":"..."}]}"""
 
 
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def pretty_date(raw: str) -> str:
+    """Feed dates arrive in several shapes; show one short readable form."""
+    if not raw:
+        return ""
+    raw = raw.strip()
+    import email.utils
+    try:
+        d = email.utils.parsedate_to_datetime(raw)
+        if d:
+            return f"{d.day} {MONTHS[d.month-1]} {d.year}"
+    except Exception:
+        pass
+    for fmt in ("%Y-%m-%d", "%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%dT%H:%M:%SZ"):
+        try:
+            import datetime as _dt
+            d = _dt.datetime.strptime(raw[:19], fmt[:len(raw[:19])] if fmt.startswith("%Y-%m-%dT") else fmt)
+            return f"{d.day} {MONTHS[d.month-1]} {d.year}"
+        except Exception:
+            continue
+    return raw[:16]
+
+
 def esc(s: str) -> str:
     return html.escape(s or "", quote=False)
 
@@ -87,7 +112,7 @@ def render_item(it: dict) -> str:
     ar_block = (f'<p class="brief-title-ar" dir="rtl">{esc(ar)}</p>' if ar
                 else '<p class="brief-title-ar" dir="rtl">الملخص العربي مش موجود النهاردة. العنوان والمصدر تحت.</p>')
     src_ar = AR_SOURCE.get(it["source"], it["source"])
-    sub = " · ".join(x for x in [src_ar, it.get("date", "")] if x)
+    sub = " · ".join(x for x in [src_ar, pretty_date(it.get("date", ""))] if x)
     return (
         f'<article class="brief-item"><div class="brief-thumb"><span class="brief-ico">{ico(it["section"])}</span></div>'
         f'<div class="brief-body"><h3 class="brief-h3">{esc(it["title"])}</h3>'
@@ -97,6 +122,34 @@ def render_item(it: dict) -> str:
         f'<button type="button" class="brief-tick" aria-pressed="false"><span class="brief-tick-box" aria-hidden="true"></span>علّمه لما تفهمه</button>'
         f'</div></article>'
     )
+
+
+GLOSSARY_AR = [
+    ("AD", "Airworthiness Directive", "توجيه صلاحية جوية: وثيقة إلزامية من السلطة بتفرض إجراء على نوع طائرة أو محرك أو معدة. بتحدد الطائرات المتأثرة، والإجراء المطلوب، والوقت المسموح للتنفيذ. الطيران بطائرة مش منفذة للتوجيه مش مسموح، والمسؤولية على المشغل إنه يتابع التوجيهات اللي بتخص أسطوله ويوثق التنفيذ."),
+    ("SB", "Service Bulletin", "نشرة خدمة من المصنّع، بتوصف تعديل أو فحص بيحسّن أو يصحح حاجة في الطائرة. مش إلزامية بنفسها، لكن لما سلطة الطيران بتصدر AD بيسندها على النشرة بتبقى إلزامية. الفرق بينهم مهم على الخط: النشرة توصية المصنّع، والـAD أمر السلطة."),
+    ("PAD", "Proposed Airworthiness Directive", "توجيه مقترح لسه في فترة التعليقات. مش نافذ، لكنه بيقولك إيه اللي جاي. المفيد إنك تقراه بدري وتعرف هل هيأثر على جدول الصيانة أو على وزن أو أداء الطائرة قبل ما يصدر نهائي."),
+    ("ICAO", "International Civil Aviation Organization", "منظمة الطيران المدني الدولي، بتصدر المعايير في 19 ملحق (Annex). الدول بتتبنى معاييرها منه، والملحق 6 هو اللي بيحكم تشغيل الطائرات. مش منظمة تنفيذ: كل دولة بتطبق عبر سلطتها."),
+    ("EASA", "European Union Aviation Safety Agency", "وكالة سلامة الطيران الأوروبية، بتصدر التوجيهات (AD) وتقييمات السلامة للطائرات المسجلة في أوروبا. توجيهاتها بتتنقل عند كتير من السلطات التانية، ومصر عندها اتفاق تعاون معاها من 10 مايو 2019، والاتفاق ده تعاون مش تبني لقواعدها."),
+    ("FAA", "Federal Aviation Administration", "هيئة الطيران المدني الأمريكية. بتصدر AD وNPRM في السجل الفيدرالي، وأي توجيه بيخص نوع طائرة موجود في أسطولنا بيستحق قراءة كاملة: التطبيق، والوقت، والبديل المسموح."),
+    ("ECAA", "Egyptian Civil Aviation Authority", "سلطة الطيران المدني المصرية، مسؤولة عن تسجيل الطائرات المصرية وإصدار التشريعات المحلية. أي منشور أو تشريع جديد منها بيخص الشغل اليومي، ومتابعته أولوية قبل أي رحلة."),
+    ("AFM", "Aircraft Flight Manual", "دليل الطائرة المعتمد، فيه الحدود والإجراءات والأداء. أي حاجة مكتوبة فيه هي المرجع القانوني للطيار، وأي AD بيغير إجراء بيعدل فيه أو بيلحق ملحق."),
+    ("MMEL", "Master Minimum Equipment List", "قائمة الحد الأدنى للمعدات اللي ممكن الطيران بيها وهي عاطلة، بشرط استيفاء شروط. كل مشغل بيعمل MEL خاص بيه مبني عليها، والكابتن مش بيطير بمعدة عاطلة غير لو الـMEL بيسمح."),
+    ("METAR", "Meteorological Aerodrome Report", "رصد الطقس الفعلي في المطار، بيتنشر كل نص ساعة أو ساعة. بيتقرأ بالترتيب: الريح، الرؤية، الطقس المهم، السحب، الحرارة والندى، الضغط."),
+    ("TAF", "Terminal Aerodrome Forecast", "توقع الطقس للمطار، بيصدر غالبًا كل 6 ساعات وبيغطي 24 لـ30 ساعة. مجموعات TEMPO وBECMG فيه هي اللي بتفرق في التخطيط، لأنها بتقول إمتى التغيير بيبدأ وبيخلص."),
+    ("CAVOK", "Ceiling And Visibility OK", "اختصار معناه: رؤية 10 كم أو أكتر، مفيش سحب تحت 5000 قدم، ومفيش طقس مهم. وجوده في الرصد معناه إن أهم حاجتين للاقتراب في الحدود الآمنة."),
+    ("NOTAM", "Notice to Air Missions", "إخطار رسمي عن تغيير أو حالة مؤقتة في مطار أو مسار أو إجراء، زي إغلاق مدرج أو تغيير في الاقتراب. بيتقرأ قبل كل رحلة، وأي NOTAM بيخص مطار الوصول بياخد أولوية."),
+    ("MEL", "Minimum Equipment List", "نسخة المشغل من الـMMEL، بتحدد لكل طائرة إيه اللي ممكن يطير عاطل وشروط الطيران بيه. المرجع العملي للكابتن على الأرض لما يحصل عطل قبل الإقلاع."),
+]
+
+def glossary_html() -> str:
+    rows = "".join(
+        f'<div class="brief-gloss-row"><dt>{esc(a)}</dt><dd class="gloss-en">{esc(b)}</dd>'
+        f'<dd class="gloss-ar" dir="rtl">{esc(c)}</dd></div>'
+        for a, b, c in GLOSSARY_AR
+    )
+    return ('<section class="brief-sec" style="--tint:#7a6f63"><div class="brief-sec-head"><span class="brief-num">5</span><h2>الاختصارات · Abbreviations</h2></div>'
+            '<p class="brief-p brief-p-tight">كل اختصار جه في النهاردة، وتحته شرح عربي كامل مش سطر واحد.</p>'
+            f'<dl class="brief-gloss">{rows}</dl></section>')
 
 
 def main() -> int:
@@ -142,7 +195,7 @@ def main() -> int:
             .replace("{{QUICK}}", quick_html + banner)
             .replace("{{FOR_YOU}}", "")
             .replace("{{SECTIONS}}", "".join(grouped))
-            .replace("{{GLOSSARY}}", "")
+            .replace("{{GLOSSARY}}", glossary_html())
             .replace("{{NOTE}}", "للاستخدام المعلوماتي فقط. العنوان زي ما المصدر نشره، والتفاصيل الرسمية في الوثيقة الأصلية.")
             )
     (ROOT / "news.html").write_text(page, encoding="utf-8")

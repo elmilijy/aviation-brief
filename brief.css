@@ -1703,3 +1703,12 @@ html[data-theme="dark"] .brief-install button { background: #222831; border-colo
 /* keep the fixed night switch clear of the tab row */
 .brief-wrap { padding-top: 54px; }
 @media print { .brief-wrap { padding-top: 0; } }
+
+/* glossary: never squeeze the Arabic into a sliver on a phone */
+.brief-gloss-row dd { min-width: 0; overflow-wrap: anywhere; }
+.brief-gloss-row dd[dir="rtl"], .brief-gloss-row .gloss-ar { direction: rtl; text-align: right; }
+@media (max-width: 700px) {
+  .brief-gloss-row { grid-template-columns: 1fr !important; row-gap: 4px; }
+  .brief-gloss-row dt { font-size: 15px; }
+  .brief-gloss-row dd { margin: 0; }
+}

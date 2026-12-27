@@ -67,7 +67,7 @@ def _feed(url: str, section: str, source: str, limit: int = 8) -> list[dict]:
 
 
 def easa_news() -> list[dict]:
-    return _feed("https://www.easa.europa.eu/en/newsroom-and-events/news/rss.xml", "regulators", "EASA")
+    return _feed("https://www.easa.europa.eu/en/newsroom-and-events/news/rss.xml", "easa", "EASA")
 
 
 def easa_ad() -> list[dict]:
@@ -89,7 +89,7 @@ def easa_ad() -> list[dict]:
         m = re.search(r"<h2[^>]*>(.*?)</h2>", page, re.S)
         if not m:
             continue
-        out.append({"section": "regulators", "source": "EASA AD", "title": _text(m.group(1)),
+        out.append({"section": "easa", "source": "EASA AD", "title": _text(m.group(1)),
                     "url": url, "date": ""})
     return out
 
@@ -109,7 +109,7 @@ def faa_fr() -> list[dict]:
             title = r.get("title", "")
             if not re.search(r"airworthiness|aircraft|airplane|helicopter|engine|rotorcraft|CRJ|turbofan|propeller", title, re.I):
                 continue
-            out.append({"section": "regulators", "source": "FAA · Federal Register", "title": title,
+            out.append({"section": "faa", "source": "FAA · Federal Register", "title": title,
                         "url": r.get("html_url", ""), "date": r.get("publication_date", ""),
                         "snippet": _text(r.get("abstract") or "")[:400]})
     return out
@@ -188,10 +188,36 @@ def avherald() -> list[dict]:
     return out
 
 
+def google_news(query: str, section: str, source: str, limit: int = 3) -> list[dict]:
+    """Google News RSS: a route to outlets that have no feed of their own."""
+    q = urllib.parse.urlencode({"q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"})
+    return _feed("https://news.google.com/rss/search?" + q, section, source, limit=limit)
+
+
+def boeing() -> list[dict]:
+    return google_news("Boeing aircraft when:7d", "boeing", "Boeing · news")
+
+
+def airbus() -> list[dict]:
+    return google_news("Airbus aircraft when:7d", "airbus", "Airbus · news")
+
+
+def icao() -> list[dict]:
+    return google_news("ICAO standards safety when:14d", "icao", "ICAO · news")
+
+
+def caa_uk() -> list[dict]:
+    return google_news('"Civil Aviation Authority" UK airworthiness when:14d', "caa", "CAA UK · news")
+
+
+def crj() -> list[dict]:
+    return google_news("CRJ 900 OR CRJ900 when:14d", "regional", "CRJ · news")
+
+
 def collect(verbose: bool = False):
     """Return (items, dropped) where dropped counts the notices filtered out."""
     raw: list[dict] = []
-    for fn in (easa_news, easa_ad, faa_fr, ecaa, avherald):
+    for fn in (easa_news, easa_ad, faa_fr, ecaa, avherald, boeing, airbus, icao, caa_uk, crj):
         try:
             raw.extend(fn())
         except Exception:

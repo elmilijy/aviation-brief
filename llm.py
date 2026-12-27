@@ -150,6 +150,35 @@ def complete(system: str, user: str) -> str:
     raise RuntimeError("every provider failed: " + " | ".join(tried))
 
 
+def _objects(text: str):
+    """Yield every balanced {...} block starting at each opening brace.
+
+    Nested items are yielded too, so a broken outer object still gives us the
+    good items inside it.
+    """
+    for start in (i for i, ch in enumerate(text) if ch == "{"):
+        depth, in_str, esc = 0, False, False
+        for i in range(start, len(text)):
+            ch = text[i]
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+                continue
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    yield text[start:i + 1]
+                    break
+
+
 def extract_json(text: str) -> dict:
     fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
     if fence:
@@ -157,4 +186,22 @@ def extract_json(text: str) -> dict:
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < 0:
         raise ValueError("no JSON object in the reply")
-    return json.loads(text[start:end + 1])
+    try:
+        return json.loads(text[start:end + 1])
+    except Exception:
+        pass
+    # Salvage: parse the outer object, and where a piece is malformed, keep the good items.
+    items, seen = [], set()
+    for blk in _objects(text):
+        try:
+            obj = json.loads(blk)
+        except Exception:
+            continue
+        if isinstance(obj, dict) and obj.get("url") and obj["url"] not in seen:
+            seen.add(obj["url"])
+            items.append(obj)
+        elif isinstance(obj, dict) and ("quick" in obj or "items" in obj):
+            return obj
+    if items:
+        return {"items": items, "quick": [], "glossary": []}
+    raise ValueError("no parsable JSON in the reply")

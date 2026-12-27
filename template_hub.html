@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نشرة الطيران المدني</title>
+<meta name="theme-color" content="#12262c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="الطيران">
+<link rel="stylesheet" href="brief.css">
+</head>
+<body><main dir="ltr" lang="en" class="file-card" data-width="fluid"><div class="brief-wrap">
+<nav class="brief-tabs" dir="rtl"><a class="brief-tab is-active" href="./">الرئيسية</a><a class="brief-tab" href="news.html">الأخبار</a><a class="brief-tab" href="observation.html">الرصد الجوي</a></nav>
+<header class="brief-head"><p class="brief-kicker">Civil aviation · daily</p><p class="brief-updated">آخر تحديث: {{UPDATED}}</p><h1 class="brief-title">نشرة الطيران المدني</h1><p class="brief-intro">صفحتين: الأخبار مرة كل يوم الساعة 5 الصبح، والرصد الجوي بعد كل إصدار توقع لمطارات مصر. الاتنين بيتبنوا لوحدهم على GitHub، والوضع الليلي شغال في الاتنين.</p></header>
+<div class="brief-hero"><img src="hero.jpg" alt="طائرة مدنية صاعدة في سماء الفجر"/><span class="brief-credit brief-credit-in">صورة توضيحية</span></div>
+<section class="brief-sec" style="--tint:#2f6f66"><div class="brief-sec-head"><span class="brief-num">1</span><h2>الأخبار · News</h2></div>
+<p class="brief-p">ICAO وEASA وFAA ومصر والحوادث وإيرباص وبوينج، مع بند «تخصك» لطائرة CRJ 900. الصفحة بتتبني مرة واحدة كل يوم.</p>
+<p class="brief-sub">آخر بناء: <b id="hub-news-stamp">{{NEWS_STAMP}}</b></p>
+<nav class="brief-tabs" dir="rtl"><a class="brief-tab" href="news.html">افتح الأخبار</a></nav></section>
+<section class="brief-sec" style="--tint:#c62828"><div class="brief-sec-head"><span class="brief-num">2</span><h2>الرصد الجوي · Observation</h2></div>
+<p class="brief-p">METAR وTAF خام لمطارات القاهرة وشرم الشيخ والغردقة ومرسى علم والأقصر، والشرح بالإنجليزي والعربي. بتتبني بعد كل إصدار توقع، أربع مرات في اليوم.</p>
+<p class="brief-sub">آخر بناء: <b id="hub-obs-stamp">{{OBS_STAMP}}</b></p>
+<nav class="brief-tabs" dir="rtl"><a class="brief-tab" href="observation.html">افتح الرصد الجوي</a></nav></section>
+<section class="brief-sec" style="--tint:#7a6f63"><div class="brief-sec-head"><span class="brief-num">3</span><h2>على الموبايل</h2></div>
+<div class="brief-install" dir="rtl"><span>ثبّت الصفحة على الشاشة الرئيسية، وهتفتح من غير شريط المتصفح وتشتغل من غير نت بآخر نسخة.</span><button type="button" id="briefInstall">ثبّت</button></div>
+<p class="brief-note" id="installHint" dir="rtl">على أندرويد: من قائمة المتصفح اختار «إضافة إلى الشاشة الرئيسية». على آيفون: زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</p></section>
+<p class="brief-closing">الصفحة بتتبني من GitHub Actions. مفيش تدخل بشري في البناء أو النشر.</p>
+</div></main>
+<button id="briefNightToggle" type="button" aria-pressed="false" title="الوضع الليلي">
+  <span class="ico">🌙</span><span class="txt">الوضع الليلي</span>
+</button>
+<script id="briefNightScript">
+(function () {
+  var KEY = 'brief.theme';
+  var root = document.documentElement;
+  var btn, ico, txt;
+  function saved() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function paint() {
+    var dark = root.getAttribute('data-theme') === 'dark';
+    btn = btn || document.getElementById('briefNightToggle');
+    if (!btn) return;
+    ico = btn.querySelector('.ico'); txt = btn.querySelector('.txt');
+    btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    if (ico) ico.textContent = dark ? '☀️' : '🌙';
+    if (txt) txt.textContent = dark ? 'الوضع النهاري' : 'الوضع الليلي';
+  }
+  if (saved() === 'dark') root.setAttribute('data-theme', 'dark');
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('#briefNightToggle') : null;
+    if (!b) return;
+    var dark = root.getAttribute('data-theme') === 'dark';
+    if (dark) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', 'dark');
+    try { localStorage.setItem(KEY, dark ? 'light' : 'dark'); } catch (err) {}
+    paint();
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint); else paint();
+})();
+</script>
+<script>
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); deferredPrompt = e;
+  const b = document.getElementById('briefInstall');
+  if (b) b.hidden = false;
+});
+document.getElementById('briefInstall').addEventListener('click', async () => {
+  if (!deferredPrompt) { document.getElementById('installHint').scrollIntoView({behavior:'smooth'}); return; }
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+});
+</script>
+<script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function(){}); }); }</script>
+</body></html>

@@ -94,10 +94,21 @@ def enrich(items: list[dict]) -> tuple[bool, str]:
         return False, "مفيش مفتاح في الريبو، فمفيش تعريب النهاردة."
     def trim(it):
         sn = (it.get("snippet") or "").strip()
-        cap = 240 if it.get("section") == "accidents" else 100
+        cap = 200 if it.get("section") == "accidents" else 90
         return sn[:cap].replace("\n", " ")
 
-    listing = "\n".join(f"- [{i['section']}] {i['source']} | {i['title']} | {i['url']} | {trim(i)}" for i in items)
+    # One request for everything. If the batch would be too big, trim the prompt
+    # rather than add a second call, and say on the page what was left out.
+    lines, used, trimmed = [], 0, 0
+    for it in items:
+        line = f"- [{it['section']}] {it['source']} | {it['title']} | {it['url']} | {trim(it)}"
+        if used + len(line) > 11000:
+            trimmed += 1
+            continue
+        used += len(line)
+        lines.append(line)
+    listing = "\n".join(lines)
+    print(f"prompt {used} chars, {len(lines)} items, {trimmed} left out of the Arabic pass")
     try:
         reply = llm.complete(ENRICH_SYSTEM, "البنود:\n" + listing)
         data = llm.extract_json(reply)

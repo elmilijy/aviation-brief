@@ -202,9 +202,11 @@ def extract_json(text: str) -> dict:
             obj = json.loads(blk)
         except Exception:
             continue
-        if isinstance(obj, dict) and obj.get("url") and obj["url"] not in seen:
-            seen.add(obj["url"])
-            items.append(obj)
+        if isinstance(obj, dict) and obj.get("ar") and (obj.get("i") is not None or obj.get("url")):
+            key = obj.get("i") if obj.get("i") is not None else obj.get("url")
+            if key not in seen:
+                seen.add(key)
+                items.append(obj)
         elif isinstance(obj, dict) and ("quick" in obj or "items" in obj):
             return obj
     if items:

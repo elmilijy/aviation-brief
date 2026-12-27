@@ -1620,4 +1620,137 @@ body { background: #e9e5e1; }
   render();
 })();
 </script>
+
+<style id="briefNightMode">
+/* night mode: dark ground, light ink, cards that stay readable */
+html[data-theme="dark"] { color-scheme: dark; background: #101316; }
+html[data-theme="dark"] body { background: #101316 !important; }
+html[data-theme="dark"] {
+  --ds-ink: #e7e4e0;
+  --ds-ink-2: #b7b3ae;
+  --ds-ink-3: #8f8b86;
+  --ds-hairline: #2b3138;
+}
+html[data-theme="dark"] .brief-wrap { color: #e7e4e0; }
+html[data-theme="dark"] .brief-sec {
+  background: #191d22;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+html[data-theme="dark"] .brief-quick { background: #15191d; }
+html[data-theme="dark"] .brief-title,
+html[data-theme="dark"] .brief-h3,
+html[data-theme="dark"] .brief-sec-head h2,
+html[data-theme="dark"] .brief-gloss dt { color: #f0ede9; }
+html[data-theme="dark"] .brief-raw,
+html[data-theme="dark"] .brief-code,
+html[data-theme="dark"] pre {
+  background: #0b0e11 !important;
+  color: #d9d5cf !important;
+  border-color: #262c33 !important;
+}
+html[data-theme="dark"] .brief-raw-label { background: #232a31; color: #cfd6dd; }
+html[data-theme="dark"] .brief-take {
+  background: #1e242a;
+  border-color: #2e353d;
+  color: #e4e1dc;
+}
+html[data-theme="dark"] .brief-crew {
+  background: color-mix(in srgb, var(--tint, #2f6f66) 26%, #14181c);
+  border-inline-start-color: var(--tint, #2f6f66);
+  color: #eae7e2;
+}
+html[data-theme="dark"] .brief-link { color: #8ec5f5; }
+html[data-theme="dark"] .brief-badge {
+  background: #e23c3c !important;
+  color: #fff !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16) inset;
+}
+html[data-theme="dark"] .brief-tick,
+html[data-theme="dark"] .brief-langbtn,
+html[data-theme="dark"] .brief-wa {
+  background: #222831 !important;
+  border-color: #3a424c !important;
+  color: #e2ded9 !important;
+}
+html[data-theme="dark"] .brief-tick-box { border-color: #4a535e; }
+html[data-theme="dark"] .brief-credit-in {
+  background: rgba(8, 10, 12, 0.82);
+  color: #ece9e5;
+}
+html[data-theme="dark"] .brief-thumb img,
+html[data-theme="dark"] .brief-hero img {
+  filter: brightness(0.8) contrast(0.95) saturate(0.9);
+}
+html[data-theme="dark"] .brief-ico { color: #9fb6c6; }
+html[data-theme="dark"] .brief-note,
+html[data-theme="dark"] .brief-credit,
+html[data-theme="dark"] .brief-sub,
+html[data-theme="dark"] .brief-title-ar { color: #a9a5a0; }
+html[data-theme="dark"] .brief-closing { color: #9d9994; }
+
+/* the switch itself */
+#briefNightToggle {
+  position: fixed;
+  top: 10px;
+  inset-inline-end: 10px;
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 13px;
+  border-radius: 999px;
+  border: 1px solid #d5cfc9;
+  background: #fff;
+  color: #2b2b2b;
+  font-family: "KMR Melange Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(30, 26, 28, 0.18);
+}
+#briefNightToggle .ico { font-size: 15px; }
+html[data-theme="dark"] #briefNightToggle {
+  background: #222831;
+  color: #ece9e4;
+  border-color: #3d454f;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+@media print { #briefNightToggle { display: none !important; } }
+</style>
+
+<button id="briefNightToggle" type="button" aria-pressed="false" title="الوضع الليلي">
+  <span class="ico">🌙</span><span class="txt">الوضع الليلي</span>
+</button>
+
+<script id="briefNightScript">
+(function () {
+  var KEY = 'brief.theme';
+  var root = document.documentElement;
+  var btn, ico, txt;
+  function saved() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function paint() {
+    var dark = root.getAttribute('data-theme') === 'dark';
+    btn = btn || document.getElementById('briefNightToggle');
+    if (!btn) return;
+    ico = btn.querySelector('.ico');
+    txt = btn.querySelector('.txt');
+    btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    if (ico) ico.textContent = dark ? '☀️' : '🌙';
+    if (txt) txt.textContent = dark ? 'الوضع النهاري' : 'الوضع الليلي';
+  }
+  if (saved() === 'dark') root.setAttribute('data-theme', 'dark');
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    var b = t && t.closest ? t.closest('#briefNightToggle') : null;
+    if (!b) return;
+    var dark = root.getAttribute('data-theme') === 'dark';
+    if (dark) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', 'dark');
+    try { localStorage.setItem(KEY, dark ? 'light' : 'dark'); } catch (err) {}
+    paint();
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint);
+  else paint();
+})();
+</script>
 </body></html>

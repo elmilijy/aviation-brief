@@ -14,6 +14,7 @@ import urllib.error
 import urllib.request
 
 TIMEOUT = 180
+LAST = {"provider": "", "model": ""}
 
 
 def _post(url: str, body: dict, headers: dict) -> tuple[int, str]:
@@ -80,6 +81,7 @@ def _groq(system: str, user: str) -> tuple[int, str]:
         seen.add(model)
         code, text = _openai_style("https://api.groq.com/openai/v1/chat/completions", key, model, system, user)
         if code == 200:
+            LAST.update(provider="groq", model=model)
             print(f"groq model: {model}")
             return code, text
         last = (code, f"{model}: {text[:160]}")
@@ -137,6 +139,8 @@ def complete(system: str, user: str) -> str:
             continue
         code, text = fn(system, user)
         if code == 200 and text.strip():
+            if not LAST["provider"]:
+                LAST["provider"] = name
             print(f"provider {name} answered ({len(text)} chars)")
             return text
         tried.append(f"{name}: {code} {text[:200]}")

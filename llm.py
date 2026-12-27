@@ -48,12 +48,44 @@ def _openai_style(base: str, key: str, model: str, system: str, user: str) -> tu
         return 0, f"unreadable reply: {e}: {text[:200]}"
 
 
+def _groq_models(key: str) -> list[str]:
+    """Ask Groq which models this account can use, so a renamed model never breaks the job."""
+    req = urllib.request.Request("https://api.groq.com/openai/v1/models", headers={
+        "authorization": f"Bearer {key}",
+        "user-agent": "aviation-brief/1.0 (+https://github.com/elmilijy/aviation-brief)",
+        "accept": "application/json",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = json.loads(r.read().decode())
+    except Exception:
+        return []
+    ids = [m.get("id", "") for m in data.get("data", [])]
+    skip = ("whisper", "tts", "guard", "embed", "prompt-guard", "vision-preview")
+    chat = [i for i in ids if i and not any(s2 in i.lower() for s2 in skip)]
+    chat.sort(key=lambda i: (0 if "70b" in i else 1 if "llama" in i else 2, len(i)))
+    return chat
+
+
 def _groq(system: str, user: str) -> tuple[int, str]:
     key = os.environ.get("GROQ_API_KEY", "").strip()
     if not key:
         return 0, "no GROQ_API_KEY"
-    model = os.environ.get("GROQ_MODEL", "").strip() or "llama-3.3-70b-versatile"
-    return _openai_style("https://api.groq.com/openai/v1/chat/completions", key, model, system, user)
+    models = [os.environ.get("GROQ_MODEL", "").strip()]
+    models += _groq_models(key)[:3]
+    seen, last = set(), (0, "no model tried")
+    for model in models:
+        if not model or model in seen:
+            continue
+        seen.add(model)
+        code, text = _openai_style("https://api.groq.com/openai/v1/chat/completions", key, model, system, user)
+        if code == 200:
+            print(f"groq model: {model}")
+            return code, text
+        last = (code, f"{model}: {text[:160]}")
+        if code in (401, 403):
+            return last
+    return last
 
 
 def _openrouter(system: str, user: str) -> tuple[int, str]:

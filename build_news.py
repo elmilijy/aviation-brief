@@ -155,7 +155,7 @@ def summary_of(it: dict) -> str:
     return sn
 
 
-def render_item(it: dict) -> str:
+def render_item(it: dict, force_badge: bool = False) -> str:
     ar = it.get("ar") or ""
     take = f'<p class="brief-sub" dir="rtl"><b>الخلاصة:</b> {esc(it["takeaway_ar"])}</p>' if it.get("takeaway_ar") else ""
     if ar:
@@ -166,6 +166,8 @@ def render_item(it: dict) -> str:
     else:
         ar_block = '<p class="brief-title-ar" dir="rtl">الملخص العربي مش موجود النهاردة. العنوان والمصدر تحت.</p>'
 
+    if force_badge:
+        ar_block = ('<span class="brief-badge">تخصك</span>' + ar_block)
     src_ar = AR_SOURCE.get(it["source"], it["source"])
     sub = " · ".join(x for x in [src_ar, pretty_date(it.get("date", ""))] if x)
     return (
@@ -206,6 +208,18 @@ def glossary_html() -> str:
     return ('<section class="brief-sec" style="--tint:#7a6f63"><div class="brief-sec-head"><span class="brief-num">5</span><h2>الاختصارات · Abbreviations</h2></div>'
             '<p class="brief-p brief-p-tight">كل اختصار جه في النهاردة، وتحته شرح عربي كامل مش سطر واحد.</p>'
             f'<dl class="brief-gloss">{rows}</dl></section>')
+
+
+def for_you_block(items: list[dict]) -> str:
+    """His section, first, with the red badge."""
+    mine = [it for it in items if it.get("badge")]
+    if not mine:
+        return ('<section class="brief-sec" style="--tint:#c62828"><div class="brief-sec-head"><span class="brief-num">★</span>'
+                '<h2>For you</h2><span class="brief-sec-ar" dir="rtl">تخصك</span></div>'
+                '<p class="brief-p brief-p-tight" dir="rtl">مفيش بند النهاردة بيخصك بشكل مباشر: مفيش تشريع مصري جديد، ولا حاجة على CRJ 900 أو CF34، ولا حاجة من GCAA.</p></section>')
+    return ('<section class="brief-sec" style="--tint:#c62828"><div class="brief-sec-head"><span class="brief-num">★</span>'
+            '<h2>For you</h2><span class="brief-sec-ar" dir="rtl">تخصك</span></div>'
+            + "".join(render_item(it, force_badge=True) for it in mine) + "</section>")
 
 
 def main() -> int:
@@ -269,7 +283,7 @@ def main() -> int:
             .replace("{{TITLE}}", title)
             .replace("{{INTRO}}", "أهم اللي نزل من المصادر الرسمية: EASA وتوجيهاتها، السجل الفيدرالي الأمريكي، سلطة الطيران المدني المصرية، وأفييشن هيرالد. البنود من الفيدات نفسها، واللينك تحت كل بند.")
             .replace("{{QUICK}}", quick_html + banner)
-            .replace("{{FOR_YOU}}", "")
+            .replace("{{FOR_YOU}}", for_you_block(items))
             .replace("{{SECTIONS}}", "".join(grouped))
             .replace("{{GLOSSARY}}", glossary_html())
             .replace("{{NOTE}}", "للاستخدام المعلوماتي فقط. العنوان زي ما المصدر نشره، والتفاصيل الرسمية في الوثيقة الأصلية.")

@@ -64,7 +64,12 @@ def _groq_models(key: str) -> list[str]:
     ids = [m.get("id", "") for m in data.get("data", [])]
     skip = ("whisper", "tts", "guard", "embed", "prompt-guard", "vision-preview")
     chat = [i for i in ids if i and not any(s2 in i.lower() for s2 in skip)]
-    chat.sort(key=lambda i: (0 if "70b" in i else 1 if "llama" in i else 2, len(i)))
+    def rank(mid: str) -> tuple:
+        m = mid.lower()
+        big = 0 if ("120b" in m or "70b" in m or "32b" in m or "27b" in m) else 1
+        fam = 0 if ("qwen" in m or "llama" in m or "gpt-oss" in m) else 1
+        return (big, fam, len(mid))
+    chat.sort(key=rank)
     return chat
 
 

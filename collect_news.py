@@ -13,6 +13,12 @@ import re
 import urllib.parse
 import urllib.request
 
+NOISE = re.compile(
+    r"vacanc|recruit|procure|tender|job advert|career|internship|traineeship|"
+    r"call for expression|expression of interest|consultancy|awarded contract|"
+    r"\bwe are hiring\b|\bjob opportunity\b|\bjob title\b|\bstaff\b",
+    re.I)
+
 UA = {"User-Agent": "Mozilla/5.0 (compatible; aviation-brief/1.0; +github pages)"}
 
 
@@ -23,7 +29,11 @@ def _get(url: str, timeout: int = 25) -> str:
 
 
 def _text(s: str) -> str:
-    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", s or "")).split())
+    """Strip tags and decode entities, twice: feeds double-encode &amp;amp;."""
+    t = re.sub(r"<[^>]+>", " ", s or "")
+    for _ in range(2):
+        t = html.unescape(t)
+    return " ".join(t.replace("\xa0", " ").split())
 
 
 def _feed(url: str, section: str, source: str, limit: int = 8) -> list[dict]:
@@ -39,6 +49,7 @@ def _feed(url: str, section: str, source: str, limit: int = 8) -> list[dict]:
         l = re.search(r"<link[^>]*href=\"([^\"]+)\"", b) or re.search(r"<link>(.*?)</link>", b, re.S)
         d = re.search(r"<pubDate>(.*?)</pubDate>", b, re.S) or re.search(r"<updated>(.*?)</updated>", b, re.S) \
             or re.search(r"<dc:date>(.*?)</dc:date>", b, re.S)
+        desc = re.search(r"<description>(.*?)</description>", b, re.S) or re.search(r"<summary[^>]*>(.*?)</summary>", b, re.S)
         if not (t and l):
             continue
         out.append({
@@ -47,6 +58,7 @@ def _feed(url: str, section: str, source: str, limit: int = 8) -> list[dict]:
             "title": _text(t.group(1)),
             "url": l.group(1).strip(),
             "date": _text(d.group(1)) if d else "",
+            "snippet": _text(desc.group(1))[:400] if desc else "",
         })
     return out
 
@@ -84,7 +96,8 @@ def faa_fr() -> list[dict]:
     for term in ("airworthiness directive", "CRJ"):
         q = urllib.parse.urlencode([("conditions[term]", term), ("order", "newest"), ("per_page", "6"),
                                     ("fields[]", "title"), ("fields[]", "publication_date"),
-                                    ("fields[]", "html_url")])
+                                    ("fields[]", "html_url"),
+                                    ("fields[]", "abstract")])
         try:
             data = json.loads(_get(f"https://www.federalregister.gov/api/v1/documents.json?{q}"))
         except Exception:
@@ -94,7 +107,8 @@ def faa_fr() -> list[dict]:
             if not re.search(r"airworthiness|aircraft|airplane|helicopter|engine|rotorcraft|CRJ|turbofan|propeller", title, re.I):
                 continue
             out.append({"section": "regulators", "source": "FAA · Federal Register", "title": title,
-                        "url": r.get("html_url", ""), "date": r.get("publication_date", "")})
+                        "url": r.get("html_url", ""), "date": r.get("publication_date", ""),
+                        "snippet": _text(r.get("abstract") or "")[:400]})
     return out
 
 
@@ -138,20 +152,26 @@ def avherald() -> list[dict]:
     return out[:8]
 
 
-def collect() -> list[dict]:
-    items: list[dict] = []
+def collect(verbose: bool = False):
+    """Return (items, dropped) where dropped counts the notices filtered out."""
+    raw: list[dict] = []
     for fn in (easa_news, easa_ad, faa_fr, ecaa, avherald):
         try:
-            items.extend(fn())
+            raw.extend(fn())
         except Exception:
             continue
-    seen, out = set(), []
-    for it in items:
+    seen, out, dropped = set(), [], {}
+    for it in raw:
         if not it.get("url") or it["url"] in seen or not it.get("title"):
+            continue
+        if NOISE.search(it["title"]):
+            dropped[it["source"]] = dropped.get(it["source"], 0) + 1
             continue
         seen.add(it["url"])
         out.append(it)
-    return out
+    if verbose:
+        print("dropped:", dropped)
+    return out, dropped
 
 
 if __name__ == "__main__":

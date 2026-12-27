@@ -9,10 +9,24 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="الطيران">
 <link rel="stylesheet" href="brief.css">
+
+<style>
+.brief-live { margin: 4px 0 18px; }
+.brief-live-card { background: #f6f3ef; border: 1px solid #e4ded6; border-radius: 16px; padding: 14px 16px; }
+.brief-live-title { font-weight: 800; font-size: 15px; color: #2f6f66; margin-bottom: 6px; }
+.brief-live-note { font-size: 14px; color: #4a443f; margin: 0 0 10px; }
+.brief-live-row { margin: 0 0 12px; }
+.brief-live-head { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+.brief-live-row .brief-code { font-size: 12.5px; padding: 8px 10px; margin: 0 0 4px; }
+html[data-theme="dark"] .brief-live-card { background: #15191d; border-color: #2f363e; }
+html[data-theme="dark"] .brief-live-title { color: #7fd0c2; }
+html[data-theme="dark"] .brief-live-note, html[data-theme="dark"] .brief-live-head { color: #c9c4be; }
+</style>
 </head>
 <body><main dir="ltr" lang="en" class="file-card" data-width="fluid"><div class="brief-wrap">
 <nav class="brief-tabs" dir="rtl"><a class="brief-tab" href="./">الرئيسية</a><a class="brief-tab" href="news.html">الأخبار</a><a class="brief-tab is-active" href="observation.html">الرصد الجوي</a></nav>
 <header class="brief-head"><p class="brief-kicker">Observation · Civil aviation weather</p><p class="brief-updated">آخر تحديث: {{UPDATED}}</p><h1 class="brief-title">{{TITLE}}</h1><p class="brief-intro">{{INTRO}}</p></header>
+<div id="briefLive" class="brief-live" dir="rtl"></div>
 <div class="brief-hero"><img src="hero.jpg" alt="طائرة مدنية صاعدة في سماء الفجر"/><span class="brief-credit brief-credit-in">صورة توضيحية</span></div>
 {{ISSUE_STATUS}}
 {{QUICK}}
@@ -66,4 +80,102 @@ document.addEventListener('click', function (e) {
 });
 </script>
 <script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function(){}); }); }</script>
+
+<script id="briefLiveScript">
+(function () {
+  var box = document.getElementById('briefLive');
+  if (!box) return;
+  var BUILT = {{BUILT_ISO}};
+  var STATIONS = ['HECA', 'HESH', 'HEGN', 'HEMA', 'HELX'];
+  var NAMES = {HECA: 'القاهرة', HESH: 'شرم الشيخ', HEGN: 'الغردقة', HEMA: 'مرسى علم', HELX: 'الأقصر'};
+
+  function cairoOffset(d) {
+    var y = d.getUTCFullYear();
+    function lastWeekday(month, wd) {
+      var t = new Date(Date.UTC(y, month, 0));
+      while (t.getUTCDay() !== wd) t.setUTCDate(t.getUTCDate() - 1);
+      return t;
+    }
+    var start = lastWeekday(4, 5);            // last Friday of April
+    var end = lastWeekday(10, 4);             // last Thursday of October
+    end.setUTCDate(end.getUTCDate() + 1);
+    return (d >= start && d < end) ? 3 : 2;
+  }
+  function local(d) {
+    var l = new Date(d.getTime() + cairoOffset(d) * 3600e3);
+    return String(l.getUTCHours()).padStart(2, '0') + ':' + String(l.getUTCMinutes()).padStart(2, '0');
+  }
+  function dayLocal(d) {
+    var l = new Date(d.getTime() + cairoOffset(d) * 3600e3);
+    return l.getUTCDate() + '/' + (l.getUTCMonth() + 1);
+  }
+  function groupTime(ddhhmmz, ref) {
+    // DDHHMMZ -> Date, anchored near now
+    var dd = +ddhhmmz.slice(0, 2), hh = +ddhhmmz.slice(2, 4), mm = +ddhhmmz.slice(4, 6);
+    var now = ref || new Date();
+    var d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), dd, hh, mm));
+    if (d - now > 20 * 86400e3) d.setUTCMonth(d.getUTCMonth() - 1);
+    if (now - d > 20 * 86400e3) d.setUTCMonth(d.getUTCMonth() + 1);
+    return d;
+  }
+  var bd = new Date(BUILT);
+  var builtLabel = bd.getUTCDate() + '/' + (bd.getUTCMonth() + 1) + ' ' +
+    String(bd.getUTCHours() + cairoOffset(bd)).padStart(2, '0') + ':' + String(bd.getUTCMinutes()).padStart(2, '0') + ' القاهرة';
+  function esc(t) { return String(t).replace(/[&<>]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
+
+  function paint(metars, tafs, err) {
+    var rows = [];
+    var newest = null;
+    STATIONS.forEach(function (icao) {
+      var m = metars[icao] || '';
+      var t = tafs[icao] || '';
+      var mt = m.match(/(?:^|\s)(\d{6})Z(?:\s|$)/);
+      var tt = t.match(/(?:^|\s)(\d{6})Z(?:\s|$)/);
+      var when = mt ? groupTime(mt[1]) : null;
+      if (when && (!newest || when > newest)) newest = when;
+      rows.push('<div class="brief-live-row"><div class="brief-live-head"><b>' + NAMES[icao] + '</b> <span class="ltr">' + icao + '</span>' +
+        (when ? ' · رصد ' + local(when) + ' القاهرة (' + dayLocal(when) + ')' : ' · مفيش وقت') + '</div>' +
+        '<pre class="brief-code">' + esc(m || 'مفيش METAR') + '</pre>' +
+        (t ? '<pre class="brief-code">' + esc(t) + '</pre>' : '') + '</div>');
+    });
+    var head = err
+      ? '<p class="brief-warn">مش قادر أجيب بيانات حية دلوقتي (' + esc(err) + '). اللي تحت آخر نسخة منشورة، ووقتها مكتوب عليها.</p>'
+      : '<p class="brief-live-note">بيانات حية اتسحبت دلوقتي من metar.vatsim.net (METAR) وaviationweather.gov عبر r.jina.ai (TAF). ' +
+        (newest ? 'أحدث رصد ' + local(newest) + ' القاهرة يوم ' + dayLocal(newest) + '.' : '') + '</p>';
+    box.innerHTML = '<div class="brief-live-card">' +
+      '<div class="brief-live-title">الآن · Live</div>' + head + rows.join('') +
+      '<p class="brief-sub">لو الفتحة دي فشلت، الصفحة تحت فيها آخر نسخة مبنية: ' +
+      builtLabel + '.</p></div>';
+  }
+
+  var metars = {}, tafs = {};
+  function parseMetars(txt) {
+    txt.split(/\r?\n/).forEach(function (line) {
+      var m = line.match(/^(HE[A-Z]{2})\s+(.+)$/);
+      if (m) metars[m[1]] = (m[1] + ' ' + m[2]).trim();
+    });
+  }
+  function parseTafs(txt) {
+    var parts = txt.split(/TAF\s+/).slice(1);
+    parts.forEach(function (p) {
+      var m = p.match(/^(HE[A-Z]{2})\s+([\s\S]*)$/);
+      if (m) tafs[m[1]] = ('TAF ' + m[1] + ' ' + m[2]).trim();
+    });
+  }
+
+  var p1 = fetch('https://metar.vatsim.net/' + STATIONS.join(','), {cache: 'no-store'})
+    .then(function (r) { if (!r.ok) throw new Error('METAR HTTP ' + r.status); return r.text(); })
+    .then(parseMetars);
+  var p2 = fetch('https://r.jina.ai/https://aviationweather.gov/api/data/taf?ids=' + STATIONS.join(',') + '&format=raw', {cache: 'no-store'})
+    .then(function (r) { if (!r.ok) throw new Error('TAF HTTP ' + r.status); return r.text(); })
+    .then(parseTafs);
+
+  Promise.allSettled([p1, p2]).then(function (res) {
+    var failed = res.filter(function (r) { return r.status !== 'fulfilled'; });
+    var err = failed.length ? (failed[0].reason && failed[0].reason.message) || 'fetch failed' : null;
+    if (!Object.keys(metars).length) { paint({}, {}, err || 'مفيش بيانات'); return; }
+    paint(metars, tafs, err);
+  });
+})();
+</script>
 </body></html>

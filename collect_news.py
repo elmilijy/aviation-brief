@@ -162,14 +162,23 @@ def avherald() -> list[dict]:
         snippet = ""
         try:
             art = _get(url, headers=BROWSER_UA, timeout=20)
-            body = re.search(r"<div[^>]*class=\"[^\"]*article[^\"]*\"[^>]*>(.*?)</div>", art, re.S)
-            text = _text(body.group(1)) if body else _text(art)
-            # drop the navigation boilerplate that precedes the story
-            for marker in ("The Aviation Herald", "Incidents and News in Aviation"):
-                i = text.find(marker)
-                if i >= 0:
-                    text = text[i + len(marker):]
-            snippet = text.strip()[:1200]
+            art = re.sub(r"<script.*?</script>", " ", art, flags=re.S | re.I)
+            art = re.sub(r"<style.*?</style>", " ", art, flags=re.S | re.I)
+            text = _text(art)
+            # the story sits after the headline repeated inside the article
+            key = title[:40]
+            i = text.find(key)
+            body = text[i + len(key):] if i >= 0 else text
+            for junk in ("List by:", "Filter:", "didna", "The Aviation Herald has", "subscribe"):
+                j = body.find(junk)
+                if 0 <= j < 400:
+                    body = body[j + len(junk):]
+            body = re.sub(r"didna\.[^;]*;", " ", body)
+            m2 = re.search(r"(?:Incident|News|Crash|Accident):\s*", body)
+            if m2:
+                body = body[m2.end():]
+            body = body.replace(title, " ", 1)
+            snippet = " ".join(body.split())[:1200]
         except Exception:
             pass
         out.append({"section": "accidents", "source": "The Aviation Herald",

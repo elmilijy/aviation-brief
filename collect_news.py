@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Deterministic news collector: feeds and public APIs only. No model, no key.
+
+Returns items {section, source, title, date, url}. Every field comes straight
+from the feed; nothing is summarised or paraphrased here.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import html
+import json
+import re
+import urllib.parse
+import urllib.request
+
+UA = {"User-Agent": "Mozilla/5.0 (compatible; aviation-brief/1.0; +github pages)"}
+
+
+def _get(url: str, timeout: int = 25) -> str:
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def _text(s: str) -> str:
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", s or "")).split())
+
+
+def _feed(url: str, section: str, source: str, limit: int = 8) -> list[dict]:
+    """RSS 2.0 or Atom, whichever the URL serves."""
+    out: list[dict] = []
+    try:
+        xml = _get(url)
+    except Exception:
+        return out
+    blocks = re.findall(r"<item[^>]*>(.*?)</item>", xml, re.S) or re.findall(r"<entry[^>]*>(.*?)</entry>", xml, re.S)
+    for b in blocks[:limit]:
+        t = re.search(r"<title[^>]*>(.*?)</title>", b, re.S)
+        l = re.search(r"<link[^>]*href=\"([^\"]+)\"", b) or re.search(r"<link>(.*?)</link>", b, re.S)
+        d = re.search(r"<pubDate>(.*?)</pubDate>", b, re.S) or re.search(r"<updated>(.*?)</updated>", b, re.S) \
+            or re.search(r"<dc:date>(.*?)</dc:date>", b, re.S)
+        if not (t and l):
+            continue
+        out.append({
+            "section": section,
+            "source": source,
+            "title": _text(t.group(1)),
+            "url": l.group(1).strip(),
+            "date": _text(d.group(1)) if d else "",
+        })
+    return out
+
+
+def easa_news() -> list[dict]:
+    return _feed("https://www.easa.europa.eu/en/newsroom-and-events/news/rss.xml", "regulators", "EASA")
+
+
+def easa_ad() -> list[dict]:
+    out = []
+    try:
+        home = _get("https://ad.easa.europa.eu/")
+    except Exception:
+        return out
+    seen = []
+    for href in re.findall(r'href="(https://ad\.easa\.europa\.eu/ad/[^"]+)"', home):
+        if href in seen:
+            continue
+        seen.append(href)
+    for url in seen[:6]:
+        try:
+            page = _get(url)
+        except Exception:
+            continue
+        m = re.search(r"<h2[^>]*>(.*?)</h2>", page, re.S)
+        if not m:
+            continue
+        out.append({"section": "regulators", "source": "EASA AD", "title": _text(m.group(1)),
+                    "url": url, "date": ""})
+    return out
+
+
+def faa_fr() -> list[dict]:
+    out = []
+    for term in ("airworthiness directive", "CRJ"):
+        q = urllib.parse.urlencode([("conditions[term]", term), ("order", "newest"), ("per_page", "6"),
+                                    ("fields[]", "title"), ("fields[]", "publication_date"),
+                                    ("fields[]", "html_url")])
+        try:
+            data = json.loads(_get(f"https://www.federalregister.gov/api/v1/documents.json?{q}"))
+        except Exception:
+            continue
+        for r in data.get("results", []):
+            title = r.get("title", "")
+            if not re.search(r"airworthiness|aircraft|airplane|helicopter|engine|rotorcraft|CRJ|turbofan|propeller", title, re.I):
+                continue
+            out.append({"section": "regulators", "source": "FAA · Federal Register", "title": title,
+                        "url": r.get("html_url", ""), "date": r.get("publication_date", "")})
+    return out
+
+
+def ecaa() -> list[dict]:
+    out = []
+    try:
+        page = _get("https://www.civilaviation.gov.eg/ECAA/Legisation")
+    except Exception:
+        return out
+    for href in re.findall(r'href="(/ECAA_GenDownloadRes\?[^"]+)"', page):
+        href = html.unescape(href)
+        if "en_" not in href:
+            continue
+        m = re.search(r"fileName=([^&]+)", href)
+        d = re.search(r"(20\d{6})_", href)
+        if not m:
+            continue
+        out.append({
+            "section": "egypt",
+            "source": "ECAA Egypt",
+            "title": urllib.parse.unquote_plus(m.group(1)).replace("_", " · "),
+            "url": "https://www.civilaviation.gov.eg" + href,
+            "date": f"{d.group(1)[:4]}-{d.group(1)[4:6]}-{d.group(1)[6:8]}" if d else "",
+        })
+    return out[:8]
+
+
+def avherald() -> list[dict]:
+    out = []
+    try:
+        page = _get("https://avherald.com/h?rss=1")
+    except Exception:
+        return out
+    for href, inner in re.findall(r'<a[^>]+href="([^"]*news[^"]*)"[^>]*>(.*?)</a>', page, re.S):
+        t = _text(inner)
+        if len(t) < 15:
+            continue
+        if href.startswith("/"):
+            href = "https://avherald.com" + href
+        out.append({"section": "accidents", "source": "The Aviation Herald", "title": t, "url": href, "date": ""})
+    return out[:8]
+
+
+def collect() -> list[dict]:
+    items: list[dict] = []
+    for fn in (easa_news, easa_ad, faa_fr, ecaa, avherald):
+        try:
+            items.extend(fn())
+        except Exception:
+            continue
+    seen, out = set(), []
+    for it in items:
+        if not it.get("url") or it["url"] in seen or not it.get("title"):
+            continue
+        seen.add(it["url"])
+        out.append(it)
+    return out
+
+
+if __name__ == "__main__":
+    got = collect()
+    from collections import Counter
+    print(Counter(i["source"] for i in got))
+    print(len(got), "items")

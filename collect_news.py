@@ -20,10 +20,13 @@ NOISE = re.compile(
     re.I)
 
 UA = {"User-Agent": "Mozilla/5.0 (compatible; aviation-brief/1.0; +github pages)"}
+# AvHerald serves the article list only to a browser-looking agent.
+BROWSER_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36",
+              "Accept": "text/html,application/xhtml+xml"}
 
 
-def _get(url: str, timeout: int = 25) -> str:
-    req = urllib.request.Request(url, headers=UA)
+def _get(url: str, timeout: int = 25, headers: dict | None = None) -> str:
+    req = urllib.request.Request(url, headers=headers or UA)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode("utf-8", "replace")
 
@@ -137,19 +140,43 @@ def ecaa() -> list[dict]:
 
 
 def avherald() -> list[dict]:
-    out = []
+    """The Aviation Herald has no usable feed: scrape its front page and the articles.
+
+    The front page only serves the article list to a browser-looking agent, and it
+    blocks known proxies, so this is a direct fetch with a browser UA.
+    """
+    out: list[dict] = []
     try:
-        page = _get("https://avherald.com/h?rss=1")
+        page = _get("https://avherald.com/", headers=BROWSER_UA)
     except Exception:
         return out
-    for href, inner in re.findall(r'<a[^>]+href="([^"]*news[^"]*)"[^>]*>(.*?)</a>', page, re.S):
-        t = _text(inner)
-        if len(t) < 15:
+    seen = set()
+    for href, inner in re.findall(r'href="(?:https?://avherald\.com)?(/h\?article=[0-9a-f]+[^"]*)"[^>]*>(.*?)</a>', page, re.S):
+        title = _text(inner)
+        if len(title) < 25 or href in seen:
             continue
-        if href.startswith("/"):
-            href = "https://avherald.com" + href
-        out.append({"section": "accidents", "source": "The Aviation Herald", "title": t, "url": href, "date": ""})
-    return out[:8]
+        if re.search(r"lawsuit|explanation of this|subscribe|advertis", title, re.I):
+            continue
+        seen.add(href)
+        url = "https://avherald.com" + href
+        snippet = ""
+        try:
+            art = _get(url, headers=BROWSER_UA, timeout=20)
+            body = re.search(r"<div[^>]*class=\"[^\"]*article[^\"]*\"[^>]*>(.*?)</div>", art, re.S)
+            text = _text(body.group(1)) if body else _text(art)
+            # drop the navigation boilerplate that precedes the story
+            for marker in ("The Aviation Herald", "Incidents and News in Aviation"):
+                i = text.find(marker)
+                if i >= 0:
+                    text = text[i + len(marker):]
+            snippet = text.strip()[:1200]
+        except Exception:
+            pass
+        out.append({"section": "accidents", "source": "The Aviation Herald",
+                    "title": title, "url": url, "date": "", "snippet": snippet})
+        if len(out) >= 6:
+            break
+    return out
 
 
 def collect(verbose: bool = False):

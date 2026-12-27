@@ -103,7 +103,7 @@ def enrich(items: list[dict]) -> tuple[bool, str]:
             it["takeaway_ar"] = d.get("takeaway_ar", "")
             added += 1
     print(f"model added Arabic to {added}/{len(items)} items")
-    return added > 0, f"الموديل عرّب {added} من {len(items)} بند."
+    return added > 0, f"الموديل عرّب {added} من {len(items)} بند · {llm.LAST.get(chr(34)+chr(34)) if False else (llm.LAST.get('provider','') + ' / ' + llm.LAST.get('model','')).strip(' / ')} · استدعاء واحد."
 
 
 def summary_of(it: dict) -> str:

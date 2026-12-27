@@ -109,8 +109,14 @@ def enrich(items: list[dict]) -> bool:
 def render_item(it: dict) -> str:
     ar = it.get("ar") or ""
     take = f'<p class="brief-sub" dir="rtl"><b>الخلاصة:</b> {esc(it["takeaway_ar"])}</p>' if it.get("takeaway_ar") else ""
-    ar_block = (f'<p class="brief-title-ar" dir="rtl">{esc(ar)}</p>' if ar
-                else '<p class="brief-title-ar" dir="rtl">الملخص العربي مش موجود النهاردة. العنوان والمصدر تحت.</p>')
+    if ar:
+        ar_block = (f'<button type="button" class="brief-langbtn" data-lang-toggle="1">العربية</button>'
+                    f'<div class="brief-lang brief-lang-ar" dir="rtl"><p class="brief-title-ar">{esc(ar)}</p>'
+                    + (f'<p class="brief-sub"><b>الخلاصة:</b> {esc(it["takeaway_ar"])}</p>' if it.get("takeaway_ar") else "")
+                    + '</div>')
+    else:
+        ar_block = '<p class="brief-title-ar" dir="rtl">الملخص العربي مش موجود النهاردة. العنوان والمصدر تحت.</p>'
+
     src_ar = AR_SOURCE.get(it["source"], it["source"])
     sub = " · ".join(x for x in [src_ar, pretty_date(it.get("date", ""))] if x)
     return (

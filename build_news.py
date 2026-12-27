@@ -110,6 +110,13 @@ def summary_of(it: dict) -> str:
     """A short, honest summary taken from the feed's own description."""
     sn = (it.get("snippet") or "").strip()
     if not sn:
+        # No description in the feed: build one from the item's own fields only.
+        src, title = it.get("source", ""), (it.get("title") or "").strip()
+        if src == "EASA AD" and ":" in title:
+            num, rest = title.split(":", 1)
+            return f"EASA airworthiness directive {num.strip()}: {rest.strip().replace(' – ', ' — ')}."
+        if src == "ECAA Egypt" and title:
+            return f"ECAA legislation: {title}."
         return ""
     sn = sn.replace("  ", " ")
     if len(sn) > 260:
@@ -180,6 +187,17 @@ def main() -> int:
         return 1
     with_ar = enrich(items)
 
+    # Adel's rule: no bare titles. An item without a summary does not go on the page.
+    kept, no_summary = [], []
+    for it in items:
+        if summary_of(it) or it.get("ar"):
+            kept.append(it)
+        else:
+            no_summary.append(it)
+    items = kept
+    if no_summary:
+        print(f"dropped {len(no_summary)} items with no summary available")
+
     grouped = []
     for key, title, tint, num in SECTIONS:
         group = [i for i in items if i["section"] == key]
@@ -222,7 +240,8 @@ def main() -> int:
             .replace("{{NOTE}}", "للاستخدام المعلوماتي فقط. العنوان زي ما المصدر نشره، والتفاصيل الرسمية في الوثيقة الأصلية.")
             )
     (ROOT / "news.html").write_text(page, encoding="utf-8")
-    print(f"wrote news.html items={len(items)} arabic={with_ar}")
+    with_sum = sum(1 for i in items if summary_of(i) or i.get("ar"))
+    print(f"wrote news.html items={len(items)} with_summary={with_sum} arabic={with_ar} dropped_no_summary={len(no_summary)}")
     return 0
 
 

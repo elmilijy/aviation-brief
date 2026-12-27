@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build news.html: gather sources, ask the model to write the brief, render.
 
-Needs ANTHROPIC_API_KEY in the environment (repo secret). Without a key the
+Needs one of GROQ_API_KEY / OPENROUTER_API_KEY / GEMINI_API_KEY in the environment (repo secret). Without a key the
 script exits 0 without touching news.html, so the workflow can run safely
 before the secret is filled.
 
@@ -199,8 +199,8 @@ def main() -> int:
     if args.fixture:
         data = json.loads(pathlib.Path(args.fixture).read_text(encoding="utf-8"))
     else:
-        if not llm.key():
-            print("no ANTHROPIC_API_KEY in the environment: news.html left untouched")
+        if not llm.available():
+            print("no provider key (GROQ_API_KEY / OPENROUTER_API_KEY / GEMINI_API_KEY): news.html left untouched")
             return 0
         cands = clean_candidates(sources.collect())
         if len(cands) < 3:
@@ -224,7 +224,7 @@ def main() -> int:
     title = f"نشرة الطيران · {local.day} {wx.AR_MONTHS[local.month-1]} {local.year}"
     page = (TPL.read_text(encoding="utf-8")
             .replace("{{TITLE_PLAIN}}", title)
-            .replace("{{UPDATED}}", wx.stamp_now())
+            .replace("{{UPDATED_ISO}}", f"{now:%Y-%m-%dT%H:%M:%SZ}").replace("{{UPDATED}}", wx.stamp_now())
             .replace("{{TITLE}}", title)
             .replace("{{INTRO}}", "أهم اللي حصل في الطيران المدني: المنظمين، مصر، الحوادث، والمصنّعين، مع بند «تخصك» لطائرة CRJ 900. الصفحة بتتبني مرة واحدة كل يوم الساعة 5 الصبح.")
             .replace("{{QUICK}}", quick_html)

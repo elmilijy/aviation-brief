@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: '0 2,3 * * *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'TEMPORARY: bypass the 05:00 Cairo gate for one test run'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -26,6 +31,11 @@ jobs:
       - name: Check the Cairo clock
         id: clock
         run: |
+          if [ "${{ inputs.force }}" = "true" ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+            echo "forced run: clock gate bypassed"
+            exit 0
+          fi
           H=$(TZ=Africa/Cairo date +%H)
           echo "cairo_hour=$H" >> "$GITHUB_OUTPUT"
           if [ "$H" = "05" ]; then echo "run=yes" >> "$GITHUB_OUTPUT"; else echo "run=no" >> "$GITHUB_OUTPUT"; fi

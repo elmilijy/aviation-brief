@@ -1,0 +1,40 @@
+name: observation
+
+# HECA TAFs are issued at 0500Z, 1100Z, 1700Z, 2300Z (read from the TAF headers).
+# Each run starts 25 minutes after an issuance, so the new forecast is in the feed.
+on:
+  schedule:
+    - cron: '25 5,11,17,23 * * *'
+    - cron: '*/10 * * * *'   # TEMPORARY: lets the first scheduled run be watched; removed after
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: observation
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build the observation page from live METAR/TAF
+        run: python3 build_observation.py
+      - name: Refresh the hub stamps
+        run: python3 build_hub.py
+      - name: Commit and push
+        run: |
+          git config user.name  "aviation-brief bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add observation.html index.html
+          if git diff --quiet --cached; then
+            echo "nothing changed"
+          else
+            git commit -m "observation $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi

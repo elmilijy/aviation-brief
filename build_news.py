@@ -92,23 +92,22 @@ def enrich(items: list[dict]) -> tuple[bool, str]:
     if not llm.available():
         print("no provider key: publishing without Arabic summaries")
         return False, "مفيش مفتاح في الريبو، فمفيش تعريب النهاردة."
-    def trim(it):
-        sn = (it.get("snippet") or "").strip()
-        cap = 200 if it.get("section") == "accidents" else 90
-        return sn[:cap].replace("\n", " ")
+    def line_for(it):
+        sn = (it.get("snippet") or "").strip().replace("\n", " ")[:200]
+        return f"{it['section']} | {it['title']} | {it['url']} | {sn}"
 
-    # One request for everything. If the batch would be too big, trim the prompt
-    # rather than add a second call, and say on the page what was left out.
-    lines, used, trimmed = [], 0, 0
+    # One request for everything, with only what the Arabic sentence needs.
+    # Items that do not fit are dropped from the page, never published without Arabic.
+    budget, chosen, lines = 16000, [], []
     for it in items:
-        line = f"- [{it['section']}] {it['source']} | {it['title']} | {it['url']} | {trim(it)}"
-        if used + len(line) > 11000:
-            trimmed += 1
+        ln = line_for(it)
+        if sum(len(x) + 1 for x in lines) + len(ln) > budget:
             continue
-        used += len(line)
-        lines.append(line)
+        lines.append(ln)
+        chosen.append(it)
     listing = "\n".join(lines)
-    print(f"prompt {used} chars, {len(lines)} items, {trimmed} left out of the Arabic pass")
+    skipped = len(items) - len(chosen)
+    print(f"arabic pass: {len(chosen)} items, {len(listing)} chars, {skipped} not sent")
     try:
         reply = llm.complete(ENRICH_SYSTEM, "البنود:\n" + listing)
         data = llm.extract_json(reply)
@@ -117,14 +116,24 @@ def enrich(items: list[dict]) -> tuple[bool, str]:
         return False, "الموديل فشل: " + str(e)[:160]
     by_url = {d.get("url"): d for d in data.get("items", []) if d.get("url")}
     added = 0
-    for it in items:
+    for it in chosen:
         d = by_url.get(it["url"])
         if d and d.get("ar"):
             it["ar"] = d["ar"]
-            it["takeaway_ar"] = d.get("takeaway_ar", "")
+            if d.get("badge"):
+                it["badge"] = True
+            if d.get("takeaway_ar"):
+                it["takeaway_ar"] = d["takeaway_ar"]
             added += 1
-    print(f"model added Arabic to {added}/{len(items)} items")
-    return added > 0, f"الموديل عرّب {added} من {len(items)} بند · {llm.LAST.get(chr(34)+chr(34)) if False else (llm.LAST.get('provider','') + ' / ' + llm.LAST.get('model','')).strip(' / ')} · استدعاء واحد."
+    missing = [it for it in chosen if not it.get("ar")]
+    kept = [it for it in chosen if it.get("ar")]
+    for it in missing:
+        items.remove(it)
+    print(f"arabic: {added}/{len(chosen)} returned; dropped {len(missing)} without Arabic and {skipped} that did not fit")
+    note = ""
+    if skipped or missing:
+        note = f" · اتشال {skipped + len(missing)} بند: {skipped} مش داخلين طلب التعريب، و{len(missing)} الموديل مرجعش لهم جملة"
+    return added > 0, f"الموديل عرّب {added} بند من {len(chosen)} · {(llm.LAST.get('provider','') + ' / ' + llm.LAST.get('model','')).strip(' / ')} · استدعاء واحد{note}."
 
 
 def summary_of(it: dict) -> str:

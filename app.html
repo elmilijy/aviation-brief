@@ -465,8 +465,10 @@ footer.foot{color:var(--ink2);font-size:12.5px;margin:18px 0 8px;line-height:1.6
   function parseObs(htmlText){
     var doc = new DOMParser().parseFromString(htmlText, "text/html");
     var out = { title:"", stamp:"", cards:[] };
-    var h1 = doc.querySelector("h1"); if(h1) out.title = h1.textContent.trim();
-    var stamp = doc.querySelector(".stamp"); if(stamp) out.stamp = stamp.textContent.replace(/\s+/g," ").trim();
+    var h1 = doc.querySelector("h1"); if(h1) out.title = h1.textContent.replace(/\s+/g," ").trim();
+    var stamp = doc.querySelector(".stamp") || doc.querySelector(".brief-updated");
+    if(stamp) out.stamp = stamp.textContent.replace(/^\s*آخر تحديث:\s*/,"").replace(/\s+/g," ").trim();
+
     var cards = doc.querySelectorAll(".obs-card");
     for(var i=0;i<cards.length;i++){
       var cd = cards[i];
@@ -483,6 +485,36 @@ footer.foot{color:var(--ink2);font-size:12.5px;margin:18px 0 8px;line-height:1.6
         readAr: reads[1] ? reads[1].textContent.replace(/\s+/g," ").trim() : "",
         hazard: hz ? hz.textContent.replace(/\s+/g," ").trim() : ""
       });
+    }
+    if(!out.cards.length){
+      var arts = doc.querySelectorAll("article.brief-item");
+      var seen = {};
+      for(var a=0;a<arts.length;a++){
+        var art = arts[a];
+        var pres = art.querySelectorAll("pre.brief-code");
+        if(!pres.length) continue;
+        var metar = pres[0] ? pres[0].textContent.trim() : "";
+        if(!metar || seen[metar]) continue;
+        seen[metar] = 1;
+        var h3o = art.querySelector(".brief-h3");
+        var en = art.querySelectorAll(".brief-lang-en li");
+        var arl = art.querySelectorAll(".brief-lang-ar li");
+        var sub = art.querySelector(".brief-sub");
+        var icao = "";
+        if(sub){ var m2 = sub.textContent.match(/\b(HE[A-Z]{2})\b/); if(m2) icao = m2[1]; }
+        var name = h3o ? h3o.textContent.replace(/\s+/g," ").trim() : "Airport";
+        name = name.split(":")[0].trim();
+        var badge = art.querySelector(".brief-badge");
+        out.cards.push({
+          name: name,
+          icao: icao,
+          metar: metar,
+          taf: pres[1] ? pres[1].textContent.trim() : "",
+          read: [].slice.call(en).slice(0,2).map(function(li){ return li.textContent.replace(/\s+/g," ").trim(); }).join(" "),
+          readAr: [].slice.call(arl).slice(0,2).map(function(li){ return li.textContent.replace(/\s+/g," ").trim(); }).join(" "),
+          hazard: badge ? badge.textContent.trim() : ""
+        });
+      }
     }
     return out;
   }

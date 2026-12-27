@@ -24,11 +24,15 @@ ROOT = HERE
 TPL = HERE / "template_news.html"
 
 SECTIONS = [
-    ("regulators", "المنظمون · ICAO / EASA / FAA", "#2f6f66", 1),
-    ("egypt", "مصر · Egypt", "#3b5b8c", 2),
-    ("accidents", "الحوادث · Accidents", "#8c3b3b", 3),
-    ("manufacturers", "إيرباص وبوينج · Airbus & Boeing", "#4a6b3f", 4),
-    ("fleet", "CRJ 900", "#7a5a2e", 5),
+    ("easa", "EASA", "#2f6f66", 1),
+    ("faa", "FAA", "#2f6f66", 2),
+    ("icao", "ICAO", "#2f6f66", 3),
+    ("caa", "CAA (UK)", "#2f6f66", 4),
+    ("egypt", "مصر · Egypt", "#3b5b8c", 5),
+    ("boeing", "بوينغ · Boeing", "#4a6b3f", 6),
+    ("airbus", "إيرباص · Airbus", "#4a6b3f", 7),
+    ("regional", "إقليمي · CRJ / ATR / Embraer", "#7a5a2e", 8),
+    ("accidents", "الحوادث · Accidents", "#8c3b3b", 9),
 ]
 
 AR_SOURCE = {
@@ -88,7 +92,12 @@ def enrich(items: list[dict]) -> tuple[bool, str]:
     if not llm.available():
         print("no provider key: publishing without Arabic summaries")
         return False, "مفيش مفتاح في الريبو، فمفيش تعريب النهاردة."
-    listing = "\n".join(f"- {i['source']} | {i['title']} | {i['url']}" for i in items[:40])
+    def trim(it):
+        sn = (it.get("snippet") or "").strip()
+        cap = 420 if it.get("section") == "accidents" else 110
+        return sn[:cap].replace("\n", " ")
+
+    listing = "\n".join(f"- [{i['section']}] {i['source']} | {i['title']} | {i['url']} | {trim(i)}" for i in items)
     try:
         reply = llm.complete(ENRICH_SYSTEM, "البنود:\n" + listing)
         data = llm.extract_json(reply)

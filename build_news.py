@@ -42,10 +42,16 @@ AR_SOURCE = {
     "The Aviation Herald": "أفييشن هيرالد",
 }
 
-ENRICH_SYSTEM = """أنت محرر نشرة طيران مدني مصرية. عندك بنود جاهزة من مصادر رسمية.
-لكل بند: اكتب سطر عربي واحد يشرحه بالمصري المبسط، وخلاصة سطر واحد لو البند بيخص CRJ 700/900/1000 أو CF34-8C.
+ENRICH_SYSTEM = """أنت محرر نشرة طيران مدني مصرية لطيار على CRJ 900.
+هتجيلك بنود مرقّمة من مصادر رسمية، كل بند في سطر: الرقم | القسم | العنوان | مقتطف.
+لكل بند اكتب الحقول دي:
+- ar: جملة عربية واحدة قصيرة (12 لـ 25 كلمة) تشرح البند بالمصري المبسط. ممنوع نقط أو قوايم أو خلاصة جوه ar.
+- takeaway_ar: سطر واحد يبدأ بـ"يعني إيه ليك:" ويقول المعلومة العملية اللي الطيار يطلع بيها.
+- badge: true لو البند بيخص الطيار شخصيًا، في الحالات دي بس: ترخيص الطيارين المصريين أو شهاداتهم، أي وثيقة أو لائحة أو منشور من ECAA، الـClass 1 medical، CRJ-900 أو محرك CF34، أي حاجة من UAE GCAA. غير كده false.
+- للبنود اللي قسمها accidents بس، زوّد acc: {"country":"","airline":"","type":"","date":"","what":"","lesson":""} بالمصري، وسيب أي خانة مش معروفة فاضية "".
 ممنوع تخترع رقم AD أو تاريخ أو تفصيلة مش في العنوان. لو العنوان مش واضح، اكتب سطر عام عن نوع البند بس.
-الإخراج JSON: {"items":[{"url":"...","ar":"...","takeaway_ar":"..."}]}"""
+الرد JSON بس: {"items":[{"i":<رقم البند>,"ar":"...","takeaway_ar":"...","badge":false}]}
+لازم ترجع بند واحد لكل رقم جالك، بنفس الترتيب، من غير أي كلام بره الـJSON."""
 
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -88,23 +94,24 @@ def ico(kind: str) -> str:
 
 
 def enrich(items: list[dict]) -> tuple[bool, str]:
-    """Optional Arabic layer. Returns True when summaries were added."""
+    """Optional Arabic layer. One request, index-keyed, no URLs in the prompt."""
     if not llm.available():
         print("no provider key: publishing without Arabic summaries")
         return False, "مفيش مفتاح في الريبو، فمفيش تعريب النهاردة."
-    def line_for(it):
-        sn = (it.get("snippet") or "").strip().replace("\n", " ")[:120]
-        return f"{it['section']} | {it['title']} | {it['url']} | {sn}"
 
-    # One request for everything, with only what the Arabic sentence needs.
-    # Items that do not fit are dropped from the page, never published without Arabic.
-    budget, chosen, lines = 7000, [], []
-    for it in items:
-        ln = line_for(it)
+    def line_for(n, it):
+        sn = (it.get("snippet") or "").strip().replace("\n", " ")[:90]
+        return f"{n} | {it['section']} | {it['title']} | {sn}"
+
+    # One request for everything. Index numbers instead of URLs keep the payload
+    # small enough that every item makes it into the same call.
+    budget, chosen, lines = 12000, [], []
+    for n, it in enumerate(items, 1):
+        ln = line_for(n, it)
         if sum(len(x) + 1 for x in lines) + len(ln) > budget:
             continue
         lines.append(ln)
-        chosen.append(it)
+        chosen.append((n, it))
     listing = "\n".join(lines)
     skipped = len(items) - len(chosen)
     print(f"arabic pass: {len(chosen)} items, {len(listing)} chars, {skipped} not sent")
@@ -114,20 +121,30 @@ def enrich(items: list[dict]) -> tuple[bool, str]:
     except Exception as e:
         print(f"model layer skipped: {e}")
         return False, "الموديل فشل: " + str(e)[:160]
-    by_url = {d.get("url"): d for d in data.get("items", []) if d.get("url")}
+    by_i, by_url = {}, {}
+    for d in data.get("items", []):
+        if d.get("i") is not None:
+            try:
+                by_i[int(str(d["i"]).strip())] = d
+            except Exception:
+                pass
+        if d.get("url"):
+            by_url[d["url"]] = d
     added = 0
-    for it in chosen:
-        d = by_url.get(it["url"])
+    for n, it in chosen:
+        d = by_i.get(n) or by_url.get(it.get("url"))
         if d and d.get("ar"):
             it["ar"] = d["ar"]
-            if d.get("badge"):
+            if d.get("badge") is True:
                 it["badge"] = True
             if d.get("takeaway_ar"):
                 it["takeaway_ar"] = d["takeaway_ar"]
+            if isinstance(d.get("acc"), dict):
+                it["acc"] = {k: (d["acc"].get(k) or "").strip() for k in ("country", "airline", "type", "date", "what", "lesson")}
             added += 1
-    missing = [it for it in chosen if not it.get("ar")]
+    missing = [it for _, it in chosen if not it.get("ar")]
     # Nothing goes on the page without Arabic, and nothing that never made the request.
-    items[:] = [it for it in chosen if it.get("ar")]
+    items[:] = [it for _, it in chosen if it.get("ar")]
     print(f"arabic: {added}/{len(chosen)} returned; dropped {len(missing)} without Arabic and {skipped} that did not fit")
     note = ""
     if skipped or missing:
@@ -155,26 +172,44 @@ def summary_of(it: dict) -> str:
     return sn
 
 
+ACC_LABELS = [("country", "الدولة · Country"), ("airline", "الشركة · Airline"),
+              ("type", "النوع · Type"), ("date", "التاريخ · Date"),
+              ("what", "اللي حصل · What happened"), ("lesson", "الدرس · Lesson")]
+
+
+def acc_block(it: dict) -> str:
+    """Fixed bullet order for accident items: country, airline, type, date, what, lesson."""
+    acc = it.get("acc") or {}
+    rows = "".join(
+        f'<dt>{esc(lbl)}</dt><dd>{esc(acc.get(k, ""))}</dd>'
+        for k, lbl in ACC_LABELS if acc.get(k)
+    )
+    if not rows:
+        return ""
+    return ('<dl class="brief-acc" dir="rtl" style="display:grid;grid-template-columns:max-content 1fr;'
+            'gap:3px 12px;margin:8px 0 10px;font-size:14px">' + rows + "</dl>")
+
+
 def render_item(it: dict, force_badge: bool = False) -> str:
     ar = it.get("ar") or ""
-    take = f'<p class="brief-sub" dir="rtl"><b>الخلاصة:</b> {esc(it["takeaway_ar"])}</p>' if it.get("takeaway_ar") else ""
     if ar:
         ar_block = (f'<button type="button" class="brief-langbtn" data-lang-toggle="1">العربية</button>'
                     f'<div class="brief-lang brief-lang-ar" dir="rtl"><p class="brief-title-ar">{esc(ar)}</p>'
-                    + (f'<p class="brief-sub"><b>الخلاصة:</b> {esc(it["takeaway_ar"])}</p>' if it.get("takeaway_ar") else "")
+                    + (f'<p class="brief-sub"><b>يعني إيه ليك:</b> {esc(it["takeaway_ar"].replace("يعني إيه ليك:", "").strip())}</p>' if it.get("takeaway_ar") else "")
                     + '</div>')
     else:
         ar_block = '<p class="brief-title-ar" dir="rtl">الملخص العربي مش موجود النهاردة. العنوان والمصدر تحت.</p>'
 
-    if force_badge:
-        ar_block = ('<span class="brief-badge">تخصك</span>' + ar_block)
+    if force_badge or it.get("badge"):
+        ar_block = '<span class="brief-badge">تخصك</span>' + ar_block
     src_ar = AR_SOURCE.get(it["source"], it["source"])
     sub = " · ".join(x for x in [src_ar, pretty_date(it.get("date", ""))] if x)
     return (
         f'<article class="brief-item"><div class="brief-thumb"><span class="brief-ico">{ico(it["section"])}</span></div>'
         f'<div class="brief-body"><h3 class="brief-h3">{esc(it["title"])}</h3>'
         + (f'<p class="brief-p brief-p-tight">{esc(summary_of(it))}</p>' if summary_of(it) else "")
-        + f'{ar_block}{take}'
+        + acc_block(it)
+        + f'{ar_block}'
         f'<p class="brief-sub">{esc(sub)}</p>'
         f'<a class="brief-link" href="{esc(it["url"])}">المصدر · {esc(it["source"])}</a>'
         f'<button type="button" class="brief-tick" aria-pressed="false"><span class="brief-tick-box" aria-hidden="true"></span>علّمه لما تفهمه</button>'

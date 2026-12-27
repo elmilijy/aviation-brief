@@ -82,18 +82,18 @@ def ico(kind: str) -> str:
     return f'<svg viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{paths.get(kind, paths["regulators"])}</g></svg>'
 
 
-def enrich(items: list[dict]) -> bool:
+def enrich(items: list[dict]) -> tuple[bool, str]:
     """Optional Arabic layer. Returns True when summaries were added."""
     if not llm.available():
         print("no provider key: publishing without Arabic summaries")
-        return False
+        return False, "مفيش مفتاح في الريبو، فمفيش تعريب النهاردة."
     listing = "\n".join(f"- {i['source']} | {i['title']} | {i['url']}" for i in items[:40])
     try:
         reply = llm.complete(ENRICH_SYSTEM, "البنود:\n" + listing)
         data = llm.extract_json(reply)
     except Exception as e:
         print(f"model layer skipped: {e}")
-        return False
+        return False, "الموديل فشل: " + str(e)[:160]
     by_url = {d.get("url"): d for d in data.get("items", []) if d.get("url")}
     added = 0
     for it in items:
@@ -103,7 +103,7 @@ def enrich(items: list[dict]) -> bool:
             it["takeaway_ar"] = d.get("takeaway_ar", "")
             added += 1
     print(f"model added Arabic to {added}/{len(items)} items")
-    return added > 0
+    return added > 0, f"الموديل عرّب {added} من {len(items)} بند."
 
 
 def summary_of(it: dict) -> str:
@@ -185,7 +185,7 @@ def main() -> int:
     if not items:
         print("no items from any feed: news.html left untouched")
         return 1
-    with_ar = enrich(items)
+    with_ar, model_status = enrich(items)
 
     # Adel's rule: no bare titles. An item without a summary does not go on the page.
     kept, no_summary = [], []
@@ -217,6 +217,7 @@ def main() -> int:
         quick.append("اتفلتر " + " و".join(parts) + " لأنها إعلانات وظائف أو مناقصات، مش تنظيم أو سلامة.")
     if not with_ar:
         quick.append("الملخص العربي مش موجود النهاردة: مفيش مفتاح للموديل. البنود والمصادر واللينكات زي ما هي.")
+    quick.append("حالة الموديل: " + model_status)
     quick_html = ('<section class="brief-sec brief-quick" style="--tint:#2f6f66"><div class="brief-sec-head"><h2>Quick</h2></div>'
                   '<ul class="brief-quick-list">' + "".join(f"<li>{esc(q)}</li>" for q in quick) + "</ul></section>")
 

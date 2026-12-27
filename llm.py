@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""One model call, JSON back. Reads the key from the environment only."""
+"""One model call, JSON back. Free providers only, tried in order.
+
+Order: Groq, then OpenRouter, then Gemini. The first one whose key exists and
+whose call succeeds wins. No key at all -> caller leaves the page untouched.
+Keys are read from the environment only; nothing is stored in the repo.
+"""
 from __future__ import annotations
 
 import json
@@ -8,70 +13,108 @@ import re
 import urllib.error
 import urllib.request
 
-API = "https://api.anthropic.com/v1/messages"
-DEFAULT_MODEL = "claude-sonnet-4-5"
-FALLBACK_MODELS = ["claude-sonnet-4-5", "claude-sonnet-4-20250514", "claude-3-7-sonnet-latest"]
+TIMEOUT = 180
 
 
-def key() -> str | None:
-    for name in ("ANTHROPIC_API_KEY", "NEWS_API_KEY"):
-        v = os.environ.get(name, "").strip()
-        if v:
-            return v
-    return None
-
-
-def _call(model: str, system: str, user: str, k: str, max_tokens: int = 8000) -> tuple[int, str]:
-    body = json.dumps({
-        "model": model,
-        "max_tokens": max_tokens,
-        "system": system,
-        "messages": [{"role": "user", "content": user}],
-    }).encode()
-    req = urllib.request.Request(API, data=body, headers={
-        "x-api-key": k,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    })
+def _post(url: str, body: dict, headers: dict) -> tuple[int, str]:
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={
+        "content-type": "application/json", **headers})
     try:
-        with urllib.request.urlopen(req, timeout=180) as r:
-            data = json.loads(r.read().decode())
-        text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
-        return 200, text
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            return 200, r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode("utf-8", "replace")
-    except Exception as e:  # network
+    except Exception as e:
         return 0, str(e)
 
 
+def _openai_style(base: str, key: str, model: str, system: str, user: str) -> tuple[int, str]:
+    code, text = _post(base, {
+        "model": model,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "temperature": 0.2,
+        "max_tokens": 8000,
+    }, {"authorization": f"Bearer {key}"})
+    if code != 200:
+        return code, text
+    try:
+        data = json.loads(text)
+        return 200, data["choices"][0]["message"]["content"]
+    except Exception as e:
+        return 0, f"unreadable reply: {e}: {text[:200]}"
+
+
+def _groq(system: str, user: str) -> tuple[int, str]:
+    key = os.environ.get("GROQ_API_KEY", "").strip()
+    if not key:
+        return 0, "no GROQ_API_KEY"
+    model = os.environ.get("GROQ_MODEL", "").strip() or "llama-3.3-70b-versatile"
+    return _openai_style("https://api.groq.com/openai/v1/chat/completions", key, model, system, user)
+
+
+def _openrouter(system: str, user: str) -> tuple[int, str]:
+    key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if not key:
+        return 0, "no OPENROUTER_API_KEY"
+    model = os.environ.get("OPENROUTER_MODEL", "").strip() or "meta-llama/llama-3.3-70b-instruct:free"
+    return _openai_style("https://openrouter.ai/api/v1/chat/completions", key, model, system, user)
+
+
+def _gemini(system: str, user: str) -> tuple[int, str]:
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        return 0, "no GEMINI_API_KEY"
+    model = os.environ.get("GEMINI_MODEL", "").strip() or "gemini-2.0-flash"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+    code, text = _post(url, {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [{"role": "user", "parts": [{"text": user}]}],
+        "generationConfig": {"temperature": 0.2, "maxOutputTokens": 8192},
+    }, {})
+    if code != 200:
+        return code, text
+    try:
+        data = json.loads(text)
+        parts = data["candidates"][0]["content"]["parts"]
+        return 200, "".join(p.get("text", "") for p in parts)
+    except Exception as e:
+        return 0, f"unreadable reply: {e}: {text[:200]}"
+
+
+PROVIDERS = [("groq", _groq), ("openrouter", _openrouter), ("gemini", _gemini)]
+
+
+def available() -> list[str]:
+    return [name for name, _ in PROVIDERS if _has_key(name)]
+
+
+def _has_key(name: str) -> bool:
+    env = {"groq": "GROQ_API_KEY", "openrouter": "OPENROUTER_API_KEY", "gemini": "GEMINI_API_KEY"}[name]
+    return bool(os.environ.get(env, "").strip())
+
+
 def complete(system: str, user: str) -> str:
-    k = key()
-    if not k:
-        raise RuntimeError("no API key in the environment")
-    models = [os.environ.get("NEWS_MODEL", "").strip()] + FALLBACK_MODELS
-    seen, last = set(), ""
-    for m in models:
-        if not m or m in seen:
+    """Try each provider that has a key. Returns the first usable reply."""
+    tried = []
+    for name, fn in PROVIDERS:
+        if not _has_key(name):
             continue
-        seen.add(m)
-        code, text = _call(m, system, user, k)
-        if code == 200:
-            print(f"model {m} answered")
+        code, text = fn(system, user)
+        if code == 200 and text.strip():
+            print(f"provider {name} answered ({len(text)} chars)")
             return text
-        last = f"{m}: HTTP {code} {text[:300]}"
-        print("model failed:", last)
-        if code in (401, 403):
-            break
-    raise RuntimeError(f"no model answered: {last}")
+        tried.append(f"{name}: {code} {text[:200]}")
+        print(f"provider {name} failed: {code} {text[:200]}")
+    if not tried:
+        raise RuntimeError("no provider key in the environment")
+    raise RuntimeError("every provider failed: " + " | ".join(tried))
 
 
 def extract_json(text: str) -> dict:
-    """Pull the first JSON object out of a reply that may carry prose or fences."""
     fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
     if fence:
         text = fence.group(1)
-    start = text.find("{")
-    end = text.rfind("}")
+    start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < 0:
         raise ValueError("no JSON object in the reply")
     return json.loads(text[start:end + 1])

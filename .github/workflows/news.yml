@@ -46,6 +46,12 @@ jobs:
           OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
         run: python3 build_news.py
+      - name: Build the observation page
+        if: github.event_name == 'workflow_dispatch' || steps.clock.outputs.run == 'yes'
+        run: python3 build_observation.py
+      - name: Build the app page
+        if: github.event_name == 'workflow_dispatch' || steps.clock.outputs.run == 'yes'
+        run: python3 build_app.py
       - name: Refresh the hub stamps
         if: github.event_name == 'workflow_dispatch' || steps.clock.outputs.run == 'yes'
         run: python3 build_hub.py
@@ -54,7 +60,7 @@ jobs:
         run: |
           git config user.name  "aviation-brief bot"
           git config user.email "bot@users.noreply.github.com"
-          git add news.html index.html
+          git add news.html index.html observation.html app.html
           if git diff --quiet --cached; then
             echo "nothing changed"
           else

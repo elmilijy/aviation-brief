@@ -104,7 +104,7 @@ footer.foot{color:var(--ink2);font-size:12.5px;margin:18px 0 8px;line-height:1.6
 .skel{height:14px;border-radius:7px;background:var(--line);margin:8px 0}
 </style>
 </head>
-<body>
+<body data-build="2026-12-29T06:05:01Z">
 <div class="shell">
   <header class="top">
     <div class="tabs" role="tablist" aria-label="Published source pages">
@@ -262,7 +262,9 @@ footer.foot{color:var(--ink2);font-size:12.5px;margin:18px 0 8px;line-height:1.6
     var h = hoursAgo(m.updated);
     var stamp = "published " + cairoTime(m.updated) + " · " + cairoLong(m.updated);
     if(h <= 7) return { state:"fresh", text:"Observation page · " + stamp + " · " + (h<1?"just now":Math.round(h)+" h old") };
-    return { state:"stale", text:"Observation page is stale: " + stamp + " · " + Math.round(h) + " h old" };
+    // The observation page pulls METAR/TAF live when it is opened, so an old build
+    // stamp is not stale weather. Say what it is instead of crying stale.
+    return { state:"fresh", text:"Observation page · opens live · last built " + stamp };
   }
 
   /* ---------- render helpers ---------- */

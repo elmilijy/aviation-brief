@@ -1,12 +1,12 @@
 name: news
 
-# 05:00 Cairo, with a later safety net. GitHub cron is UTC and Egypt shifts
-# between UTC+2 and UTC+3, so it fires at 02:00Z, 03:00Z and 06:00Z, and the
-# clock step below accepts any of them that lands between 04:00 and 11:00 Cairo.
-# GitHub often runs a scheduled job hours late, so the window is wide on purpose.
+# GitHub runs scheduled jobs hours late here (a 02:00Z slot fired at 14:19Z once),
+# so the gate is not a clock window any more: a scheduled run builds whenever the
+# published page is not today's, and skips when it already is. Firing every three
+# hours gives several chances to catch the morning, and only the first one builds.
 on:
   schedule:
-    - cron: '0 2,3,6 * * *'
+    - cron: '0 */3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -24,17 +24,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      # A manual dispatch always runs; only the scheduled runs are gated on 05:00 Cairo.
-      - name: Check the Cairo clock
+      # A manual dispatch always runs. A scheduled run builds only when the published
+      # page is not from today, so a late or repeated fire still gets the job done.
+      - name: Check whether today's page is already published
         id: clock
         if: github.event_name == 'schedule'
         run: |
-          H=$(TZ=Africa/Cairo date +%H)
-          echo "cairo_hour=$H" >> "$GITHUB_OUTPUT"
-          if [ "$((10#$H))" -ge 4 ] && [ "$((10#$H))" -le 11 ]; then
-            echo "run=yes" >> "$GITHUB_OUTPUT"
-          else
+          TODAY=$(TZ=Africa/Cairo date +%F)
+          HAVE=$(grep -o 'data-date="[0-9-]*"' news.html | head -1 | sed 's/.*="//; s/"$//')
+          echo "cairo_today=$TODAY published=$HAVE"
+          if [ "$HAVE" = "$TODAY" ]; then
             echo "run=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=yes" >> "$GITHUB_OUTPUT"
           fi
       - name: Build the news page with the model
         if: github.event_name == 'workflow_dispatch' || steps.clock.outputs.run == 'yes'

@@ -32,8 +32,12 @@ jobs:
         run: |
           TODAY=$(TZ=Africa/Cairo date +%F)
           HAVE=$(grep -o 'data-date="[0-9-]*"' news.html | head -1 | sed 's/.*="//; s/"$//')
-          echo "cairo_today=$TODAY published=$HAVE"
-          if [ "$HAVE" = "$TODAY" ]; then
+          BUILT=$(grep -o 'name="page-updated" content="[^"]*"' news.html | head -1 | sed 's/.*content="//; s/"$//')
+          BUILT_H=$(TZ=Africa/Cairo date -d "$BUILT" +%H 2>/dev/null || echo 00)
+          echo "cairo_today=$TODAY published=$HAVE built=$BUILT (${BUILT_H}h Cairo)"
+          # Skip only when today's page already exists AND was built in the morning window.
+          # A build that landed in the small hours gets refreshed by the next fire after 04:00.
+          if [ "$HAVE" = "$TODAY" ] && [ "$((10#$BUILT_H))" -ge 4 ]; then
             echo "run=no" >> "$GITHUB_OUTPUT"
           else
             echo "run=yes" >> "$GITHUB_OUTPUT"

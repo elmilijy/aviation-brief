@@ -31,6 +31,13 @@ JUNK = re.compile(r"flightradar24|flyteam|planespotters|jetphotos|airfleets|mark
                   r"livery|airplane art|photo (gallery|credit)|page \d+/\d+|"
                   r"father christmas|\bsanta\b", re.I)
 
+# Arabic-language noise, for the Egyptian sources: vacancies, tenders, greetings.
+NOISE_AR = re.compile(r"وظائف|توظيف|مطلوب للعمل|الوظائف|مناقصة|مزايدة|توريد|تهنئة|تعازي", re.I)
+
+# Aviation بالعربي covers the Gulf too; the brief only carries what touches Egypt.
+EGYPT_WORDS = re.compile(r"مصر|القاهرة|المصري|شرم الشيخ|الغردقة|الأقصر|أسوان|الإسكندرية|"
+                         r"برج العرب|العلمين|الطيران المدني|ميناء القاهرة|ECAA")
+
 UA = {"User-Agent": "Mozilla/5.0 (compatible; aviation-brief/1.0; +github pages)"}
 # AvHerald serves the article list only to a browser-looking agent.
 BROWSER_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36",
@@ -155,6 +162,80 @@ MONTHS = {m: i + 1 for i, m in enumerate(
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])}
 
 
+def moca_news(limit: int = 5) -> list[dict]:
+    """The Ministry of Civil Aviation's own news page: the Arabic statements themselves.
+
+    The listing truncates headlines, so the full title is read from the link's own
+    title= parameter, and the date from the card just above it.
+    """
+    rows = []
+    try:
+        page = _get("https://www.civilaviation.gov.eg/Media")
+    except Exception:
+        return []
+    seen = set()
+    for m in re.finditer(r'href="/Media/NewsDetails\?NewsID=(\d+)(?:&amp;title=([^"]+))?"', page):
+        nid, enc = m.group(1), m.group(2)
+        if nid in seen:
+            continue
+        seen.add(nid)
+        before = page[max(0, m.start() - 1500):m.start()]
+        d = re.findall(r"(\d{4}-\d{2}-\d{2})", before)
+        title = " ".join(urllib.parse.unquote_plus(enc or "").split())
+        if len(title) < 15:
+            heads = re.findall(r"<h5[^>]*>(.*?)</h5>", before, re.S)
+            title = _text(heads[-1]) if heads else ""
+        if len(title) < 15 or NOISE_AR.search(title):
+            continue
+        rows.append((d[-1] if d else "", int(nid), {
+            "section": "egypt", "source": "وزارة الطيران المدني", "title": title,
+            "url": "https://www.civilaviation.gov.eg/Media/NewsDetails?NewsID=" + nid,
+            "date": d[-1] if d else "", "snippet": ""}))
+    rows.sort(key=lambda r: (r[0], r[1]), reverse=True)
+    return [r[2] for r in rows[:limit]]
+
+
+def arb_aviation(limit: int = 4) -> list[dict]:
+    """Aviation بالعربي: an Arabic trade site that writes up Egypt and the Gulf."""
+    out = []
+    for it in _feed("https://arbaviation.com/feed", "egypt", "Aviation بالعربي", limit=12):
+        if NOISE_AR.search(it["title"]):
+            continue
+        if not EGYPT_WORDS.search(it["title"] + " " + (it.get("snippet") or "")):
+            continue
+        out.append(it)
+    return out[:limit]
+
+
+# Items asked for by hand, checked against the statement they come from, not the
+# post that pointed at them. Each one drops itself after `until`, and `dedupe`
+# removes a feed copy of the same story so the page never shows it twice.
+CURATED = [
+    {
+        "section": "egypt", "source": "الوقائع المصرية · قرار 1040/2026",
+        "title": "مقابل خدمة الراكب المغادر بمطار القاهرة: 30 دولاراً من 1 يناير 2027 حتى 2029، و35 دولاراً من 2030",
+        "url": "https://www.masrawy.com/news/news_egypt/details/2026/12/22/3097858/",
+        "date": "2026-12-22", "until": "2027-01-05",
+        "dedupe": r"مقابل خدمة الراكب|الراكب المغادر|1040",
+        "snippet": "قرار وزارة الطيران المدني رقم 1040 لسنة 2026، الصادر في 31 أغسطس 2026 والمنشور في الوقائع المصرية العدد 285 تابع (أ) بتاريخ 21 ديسمبر 2026: 30 دولاراً عن كل راكب مغادر من ميناء القاهرة الجوي على الرحلات المنتظمة والشارتر من 1 يناير 2027 حتى 31 ديسمبر 2029، ثم 35 دولاراً من 1 يناير 2030. بيان الوزارة: المبلغ داخل سعر التذكرة ومش بيتحصل في المطار، وهو زيادة 5 دولارات على 25 دولاراً مطبقة من 2014، والتنسيق مع شركات الطيران وIATA تم من أغسطس.",
+    },
+    {
+        "section": "egypt", "source": "مصر للطيران · بيان إعلامي",
+        "title": "مصر للطيران: بلاغ كاذب بعبوة ناسفة على رحلة A350-900 المتجهة لنيويورك، وهبطت بسلام بـ245 راكباً",
+        "url": "https://www.youm7.com/story/2026/12/30/7674868",
+        "date": "2026-12-30", "until": "2027-01-05",
+        "dedupe": r"بلاغ كاذب|عبوة ناسفة|bomb threat",
+        "snippet": "بيان مصر للطيران: ورد بلاغ كاذب للسلطات الأمريكية بمطار كينيدي بوجود عبوة ناسفة على متن طائرتها من طراز A350-900 المتجهة إلى نيويورك وعلى متنها 245 راكباً. الطائرة وصلت بسلام لوجهتها ونزل كل الركاب طبيعياً وفق الإجراءات، والسلطات الأمريكية طبقت بروتوكولات الطوارئ والتفتيش من غير أي تأثير على الركاب.",
+    },
+]
+
+
+def curated() -> list[dict]:
+    today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+    return [{k: v for k, v in it.items() if k not in ("until", "dedupe")}
+            for it in CURATED if today <= it.get("until", today)]
+
+
 def _avh_date(title: str):
     """AvHerald puts the event date in the headline: 'on Dec 27th 2026'."""
     m = re.search(r"on\s+([A-Z][a-z]{2})[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\s+(20\d{2})", title)
@@ -261,15 +342,23 @@ def crj() -> list[dict]:
 
 def collect(verbose: bool = False):
     """Return (items, dropped) where dropped counts the notices filtered out."""
-    raw: list[dict] = []
-    for fn in (easa_news, easa_ad, faa_fr, ecaa, avherald, boeing, airbus, icao, caa_uk, crj):
+    hand = curated()
+    raw: list[dict] = list(hand)
+    for fn in (moca_news, arb_aviation, easa_news, easa_ad, faa_fr, ecaa, avherald,
+               boeing, airbus, icao, caa_uk, crj):
         try:
             raw.extend(fn())
         except Exception:
             continue
+    keep_urls = {it["url"] for it in hand}
+    dupes = [re.compile(it["dedupe"], re.I) for it in CURATED
+             if it.get("dedupe") and any(h["url"] == it["url"] for h in hand)]
     seen, out, dropped = set(), [], {}
     for it in raw:
         if not it.get("url") or it["url"] in seen or not it.get("title"):
+            continue
+        if it["url"] not in keep_urls and any(d.search(it["title"]) for d in dupes):
+            dropped[it["source"]] = dropped.get(it["source"], 0) + 1
             continue
         if NOISE.search(it["title"]):
             dropped[it["source"]] = dropped.get(it["source"], 0) + 1

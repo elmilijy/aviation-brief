@@ -288,8 +288,8 @@ def render_item(it: dict, force_badge: bool = False) -> str:
              f'data-snippet="{html.escape((it.get("snippet") or "").replace(chr(10), " ")[:120], quote=True)}"')
     return (
         f'<article class="brief-item" {attrs}><div class="brief-thumb"><span class="brief-ico">{ico(it["section"])}</span></div>'
-        f'<div class="brief-body"><h3 class="brief-h3">{esc(it["title"])}</h3>'
-        + (f'<p class="brief-p brief-p-tight">{esc(summary_of(it))}</p>' if summary_of(it) else "")
+        f'<div class="brief-body"><h3 class="brief-h3" dir="auto">{esc(it["title"])}</h3>'
+        + (f'<p class="brief-p brief-p-tight" dir="auto">{esc(summary_of(it))}</p>' if summary_of(it) else "")
         + acc_block(it)
         + f'{ar_block}'
         f'<p class="brief-sub">{esc(sub)}</p>'

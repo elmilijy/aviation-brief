@@ -56,7 +56,8 @@ ENRICH_SYSTEM = """أنت محرر نشرة طيران مدني مصرية لط�
 - العمود الرابع 1 لو البند بيخص الطيار شخصيًا، والحالات دي بس: ترخيص الطيارين المصريين أو شهاداتهم، أي وثيقة أو لائحة أو منشور من ECAA، الـClass 1 medical، CRJ-900 أو محرك CF34، أي حاجة من UAE GCAA. غير كده 0.
 - العمود الخامس للبنود اللي قسمها accidents بس، بالشكل: الدولة; الشركة; النوع; التاريخ; اللي حصل; الدرس — بالمصري، وأي خانة مش معروفة سيبها فاضية. لأي بند تاني اكتب -
 ممنوع تخترع رقم AD أو تاريخ أو تفصيلة مش في العنوان. لو العنوان مش واضح، اكتب سطر عام عن نوع البند بس.
-ممنوع أي كلام قبل السطور أو بعدها، وممنوع JSON أو ماركداون. سطر واحد لكل رقم، ومفيش سطر زيادة."""
+ممنوع أي كلام قبل السطور أو بعدها، وممنوع JSON أو ماركداون. سطر واحد لكل رقم، ومفيش سطر زيادة.
+خانة الجملة العربية لازم تكون جملة كاملة بالمصري؛ ممنوع تحط شرطة (-) أو تسيبها فاضية في أي بند، حتى بنود الحوادث."""
 
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -116,9 +117,13 @@ def parse_lines(reply: str) -> dict:
             continue
         n = int(num.group(1))
         ar = parts[1].strip().strip('"').strip()
-        if not ar:
+        # A dash is the model saying nothing, not a summary: treat it as missing so
+        # the retry pass picks the item up, and drop it if it still comes back empty.
+        if not ar or ar in ("-", "--", "—", "–", "N/A", "n/a", "لا يوجد"):
             continue
         take = parts[2].strip().strip('"') if len(parts) > 2 else ""
+        if take.strip() in ("-", "--", "—", "–"):
+            take = ""
         badge = len(parts) > 3 and parts[3].strip() in ("1", "true", "True", "نعم")
         acc = {}
         if len(parts) > 4:
@@ -164,8 +169,11 @@ def enrich(items: list[dict]) -> tuple[bool, str]:
             data = llm.extract_json(reply)
             for d in data.get("items", []):
                 if d.get("i") is not None:
+                    ar_sal = (d.get("ar") or "").strip()
+                    if not ar_sal or ar_sal in ("-", "--", "—", "–", "N/A", "n/a"):
+                        continue
                     by_i[int(str(d["i"]).strip())] = {
-                        "ar": d.get("ar", ""), "takeaway_ar": d.get("takeaway_ar", ""),
+                        "ar": ar_sal, "takeaway_ar": d.get("takeaway_ar", ""),
                         "badge": d.get("badge") is True, "acc": d.get("acc") if isinstance(d.get("acc"), dict) else {}}
         except Exception as e:
             print(f"json salvage failed too: {e}")
